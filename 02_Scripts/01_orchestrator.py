@@ -1,76 +1,135 @@
+"""
+01_orchestrator.py
+用法: python 01_orchestrator.py
+
+為 Blender 算圖流水線生成場景劇本 JSON。
+每個 JSON 描述一幀的完整隨機設定（相機、光照、地面、瑕疵位置）。
+輸出至 06_Raw_Output/configs/
+
+--- 測試 / 正式版切換 ---
+修改下方 TOTAL_IMAGES 與 DISTRIBUTION 即可：
+  TEST:       TOTAL=50,   {clean:25, stain_only:10, puncture_only:10, both:5}
+  PRODUCTION: TOTAL=5000, {clean:2000, stain_only:1000, puncture_only:1000, both:1000}
+"""
+
 import os
 import json
 import random
 import math
+import sys
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8')
 
 # ==========================================
-# 1. 系統常量與分配比例
+# 1. 常數設定
 # ==========================================
-TOTAL_IMAGES = 50  # 目標總數拉高到 5000
-
-# 配比設定: 5:2:2:1 
-DISTRIBUTION = {
-    "clean": 25,
-    "stain_only": 10,
-    "puncture_only": 10,
-    "both": 5
+TOTAL_IMAGES = 50              # TEST=50 / PRODUCTION=5000
+DISTRIBUTION = {               # TEST / PRODUCTION
+    "clean":          25,      #  25  / 2000
+    "stain_only":     10,      #  10  / 1000
+    "puncture_only":  10,      #  10  / 1000
+    "both":            5,      #   5  / 1000
 }
 
-# 直接寫死專案根目錄，終結所有路徑 Bug
-PROJECT_ROOT = r"D:\CardboardBox_detect"
-OUTPUT_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
+SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+OUTPUT_DIR   = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+GROUND_DIR   = os.path.join(PROJECT_ROOT, "01_Assets", "Ground")
+GROUND_TYPES = (
+    [d for d in os.listdir(GROUND_DIR) if os.path.isdir(os.path.join(GROUND_DIR, d))]
+    if os.path.exists(GROUND_DIR) else ["Ground_001"]
+)
 
 FACES = ['TOP', 'BOTTOM', 'FRONT', 'BACK', 'LEFT', 'RIGHT']
 
 # ==========================================
-# 2. 劇本生成邏輯 (維持你原本的優秀邏輯)
+# 2. 劇本生成
 # ==========================================
-def generate_config(frame_id, category):
+def generate_config(frame_id: str, category: str) -> dict:
+    """
+    生成一幀的完整隨機場景設定。
+    frame_id: 字串，例如 "train_0000"
+    所有欄位名稱需與 02_blender_render.py 的 config 讀取保持一致。
+    """
     config = {
         "frame_id": frame_id,
         "category": category,
-        "environment": {
-            "hdri_rotation": random.uniform(0, 360),
-            "light_energy": random.uniform(0.5, 2.5)
+        "box": {
+            "location_xy": [random.uniform(-0.5, 0.5), random.uniform(-0.5, 0.5)],
+            "rotation_z":  random.uniform(0, 2 * math.pi),
         },
         "camera": {
-            "location": [random.uniform(-4, 4), random.uniform(-4, 4), random.uniform(1, 4)],
-            "target_offset": {"x": random.uniform(-0.5, 0.5), "y": random.uniform(-0.5, 0.5), "z": random.uniform(-0.5, 0.5)}
+            "radius":        random.uniform(1.2, 2.5),
+            "azimuth":       random.uniform(0, 360),
+            "elevation":     random.uniform(30, 70),
+            "target_jitter": [random.uniform(-0.02, 0.02) for _ in range(3)],
         },
-        "objects": []
+        "environment": {
+            "hdri_rotation_z": random.uniform(0, 360),
+            "ground": {
+                "pbr_folder":    random.choice(GROUND_TYPES),
+                "uv_scale":      random.uniform(10.0, 15.0),
+                "uv_rotation_z": random.uniform(0, 360),
+            },
+        },
+        "objects": [],
     }
 
     defect_pool = []
-    if category in ["stain_only", "both"]:
+
+    # Rule A：投影式 Stain（empty pivot 旋轉決定投影方向）
+    if category in ("stain_only", "both"):
         for i in range(random.randint(1, 3)):
             defect_pool.append({
-                "type": "defect", "name": "Stain_Decal", "rule": "A",
-                "empty_rotation": [random.uniform(0, 2*math.pi) for _ in range(3)],
-                "scale": random.uniform(0.5, 0.8), "z_index": i + 1
+                "type":           "defect",
+                "name":           "Stain_Decal",
+                "rule":           "A",
+                "empty_rotation": [random.uniform(0, 2 * math.pi) for _ in range(3)],
+                "scale":          random.uniform(0.5, 0.8),
+                "z_index":        i + 1,
             })
-    
-    if category in ["puncture_only", "both"]:
+
+    # Rule B：面定位式 Puncture
+    if category in ("puncture_only", "both"):
         for i in range(random.randint(1, 2)):
             defect_pool.append({
-                "type": "defect", "name": "Puncture_Decal", "rule": "B",
-                "face": random.choice(FACES),
-                "u": random.uniform(-0.7, 0.7), "v": random.uniform(-0.7, 0.7),
-                "rotation": random.uniform(0, 360), "scale": random.uniform(0.2, 0.4), "z_index": i + 5
+                "type":     "defect",
+                "name":     "Puncture_Decal",
+                "rule":     "B",
+                "face":     random.choice(FACES),
+                "u":        random.uniform(-0.7, 0.7),
+                "v":        random.uniform(-0.7, 0.7),
+                "rotation": random.uniform(0, 360),
+                "scale":    random.uniform(0.2, 0.4),
+                "z_index":  i + 5,
             })
 
     config["objects"] = defect_pool
     return config
 
+
 # ==========================================
-# 3. 執行生成
+# 3. 主執行
 # ==========================================
 if __name__ == "__main__":
-    frame_id = 1
-    for category, count in DISTRIBUTION.items():
-        for _ in range(count):
-            config_data = generate_config(frame_id, category)
-            with open(os.path.join(OUTPUT_DIR, f"{frame_id:05d}.json"), 'w') as f:
-                json.dump(config_data, f, indent=4)
-            frame_id += 1
-    print(f"✅ 成功生成 {TOTAL_IMAGES} 份場景劇本！")
+    total = sum(DISTRIBUTION.values())
+    print(f"🎬 開始生成 {total} 張劇本...")
+    print(f"   配比: {DISTRIBUTION}")
+    print(f"   輸出至: {OUTPUT_DIR}\n")
+
+    count = 0
+    for category, num in DISTRIBUTION.items():
+        for _ in range(num):
+            frame_id = f"train_{count:04d}"
+            cfg = generate_config(frame_id, category)
+            out_path = os.path.join(OUTPUT_DIR, f"{frame_id}.json")
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=4, ensure_ascii=False)
+            count += 1
+
+    print(f"✅ 生成完畢！{count} 份劇本已存至: {OUTPUT_DIR}")

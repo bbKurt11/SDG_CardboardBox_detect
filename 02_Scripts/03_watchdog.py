@@ -1,68 +1,145 @@
+"""
+03_watchdog.py
+用法: python 03_watchdog.py
+
+全自動流水線守衛：
+  1. 自動執行 01_orchestrator.py 生成劇本（若 configs 不存在或格式有誤）
+  2. 不斷啟動 Blender 渲染，直到達到 TOTAL_TARGET 張
+  3. 超過 TIMEOUT_SECONDS 沒有新圖產生時強制重啟 Blender
+"""
+
 import os
 import subprocess
 import time
 import glob
+import json
+import sys
+
+# Windows CP950 終端無法顯示 emoji，強制改為 UTF-8
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8')
 
 # ==========================================
-# 自動化守衛腳本 (Watchdog) - 50 張進化版 🛡️
+# 路徑設定 (絕對路徑，避免所有相對路徑 Bug)
 # ==========================================
-TOTAL_TARGET = 50       # 測試目標張數
-TIMEOUT_SECONDS = 300   # 🌟 新增防呆：如果 Blender 卡住超過 5 分鐘，直接強制砍掉重練！
+PROJECT_ROOT   = r"D:\CardboardBox_detect"
+BLENDER_EXE    = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"
+BLEND_FILE     = r"D:\CardboardBox_detect\03_Blender_Project\AICV_MotherFile_Cardboard_detect.blend"
 
-# --- 路徑設定區 (已寫死為絕對路徑) ---
-PROJECT_ROOT = r"D:\CardboardBox_detect" 
+ORCHESTRATOR   = os.path.join(PROJECT_ROOT, "02_Scripts", "01_orchestrator.py")
+RENDER_SCRIPT  = os.path.join(PROJECT_ROOT, "02_Scripts", "02_blender_render.py")
+CONFIG_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
+OUTPUT_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
 
-# ⚠️ 請確認版本號，若不是 4.0 請自行修改
-BLENDER_EXE = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe" 
+TOTAL_TARGET    = 50    # TEST=50 / PRODUCTION=5000
+TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
 
-# ⚠️ 請把 "your_scene.blend" 換成你專案內真實的 Blender 檔名！
-# 請保留前面的 r，並把你複製的路徑貼在雙引號裡面
-BLEND_FILE = r"D:\CardboardBox_detect\03_Blender_Project\AICV_MotherFile_Cardboard_detect.blend"
 
-OUTPUT_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
-RENDER_SCRIPT = os.path.join(PROJECT_ROOT, "02_Scripts", "02_blender_render.py") 
-
-def count_rendered_images():
-    # 檢查資料夾是否存在，不存在就回傳 0
-    if not os.path.exists(OUTPUT_DIR): 
+# ==========================================
+# 工具函式
+# ==========================================
+def count_rendered_images() -> int:
+    if not os.path.exists(OUTPUT_DIR):
         return 0
-    # 計算裡面有幾張 png 圖片
     return len(glob.glob(os.path.join(OUTPUT_DIR, "*.png")))
 
-print(f"🛡️ 終極 Watchdog 守衛啟動！目標 {TOTAL_TARGET} 張。")
-print(f"⏱️ 啟用防卡死機制：單次執行超過 {TIMEOUT_SECONDS} 秒將強制重啟。")
+
+def configs_are_valid() -> bool:
+    """
+    確認 configs 存在且格式正確（含 box、camera.radius、environment.ground 欄位）。
+    只檢查第一個 JSON 即可代表整批。
+    """
+    json_files = glob.glob(os.path.join(CONFIG_DIR, "*.json"))
+    if not json_files:
+        return False
+    try:
+        with open(json_files[0], 'r') as f:
+            cfg = json.load(f)
+        # 必要欄位檢查
+        assert "box" in cfg
+        assert "radius" in cfg["camera"]
+        assert "ground" in cfg["environment"]
+        assert isinstance(cfg["frame_id"], str)   # "train_0000" 格式
+        return True
+    except Exception:
+        return False
+
+
+def run_orchestrator():
+    """呼叫 01_orchestrator.py 生成劇本 JSON"""
+    print("🔧 configs 不存在或格式不符，自動執行 01_orchestrator.py ...")
+
+    # 清除舊的格式不符 configs
+    old_jsons = glob.glob(os.path.join(CONFIG_DIR, "*.json"))
+    for f in old_jsons:
+        os.remove(f)
+    if old_jsons:
+        print(f"   🗑️  已清除 {len(old_jsons)} 份舊劇本")
+
+    result = subprocess.run(
+        [sys.executable, ORCHESTRATOR],
+        capture_output=True, text=True
+    )
+    print(result.stdout)
+    if result.returncode != 0:
+        print(f"❌ 01_orchestrator.py 執行失敗！\n{result.stderr}")
+        sys.exit(1)
+
+
+# ==========================================
+# 主流程
+# ==========================================
+print(f"\n{'='*50}")
+print(f"🛡️  Watchdog 啟動！目標: {TOTAL_TARGET} 張")
+print(f"⏱️  單次 Blender 逾時限制: {TIMEOUT_SECONDS} 秒")
+print(f"{'='*50}\n")
+
+# Step 1: 確認/生成 configs
+if not configs_are_valid():
+    run_orchestrator()
+
+config_count = len(glob.glob(os.path.join(CONFIG_DIR, "*.json")))
+print(f"✅ configs 就緒：{config_count} 份劇本\n")
+
+# Step 2: 確認 Blender 與 .blend 存在
+if not os.path.exists(BLENDER_EXE):
+    print(f"❌ 找不到 Blender！請確認路徑：\n   {BLENDER_EXE}")
+    sys.exit(1)
+if not os.path.exists(BLEND_FILE):
+    print(f"❌ 找不到 .blend 檔！請確認路徑：\n   {BLEND_FILE}")
+    sys.exit(1)
+
+# Step 3: 渲染迴圈
+cmd = [
+    BLENDER_EXE,
+    "-b",
+    BLEND_FILE,
+    "--factory-startup",    # 禁用外掛，防止背景模式卡死
+    "--enable-autoexec",    # 允許執行場景內建腳本
+    "--python",
+    RENDER_SCRIPT,
+]
 
 while True:
     current_count = count_rendered_images()
-    
+
     if current_count >= TOTAL_TARGET:
-        print(f"🎉 恭喜！{TOTAL_TARGET} 張圖片已全數生成完畢！守衛下班。")
+        print(f"\n🎉 完成！{current_count} / {TOTAL_TARGET} 張已渲染。Watchdog 下班。")
         break
-        
-    print(f"📊 目前進度: {current_count} / {TOTAL_TARGET}")
-    print("🚀 啟動 Blender (背景模式)...")
-    
-    # -b 代表背景模式 (不開啟 GUI)
-    cmd = [
-    BLENDER_EXE, 
-    "-b", 
-    BLEND_FILE, 
-    "--factory-startup", # 🌟 關鍵 1：以原廠預設啟動，暫時禁用 Gscatter 等所有插件，防止它們在背景模式下卡死
-    "--enable-autoexec", # 🌟 關鍵 2：強制允許執行檔案內建的驅動(Drivers)與腳本，避免被安全機制擋下
-    "--python", 
-    RENDER_SCRIPT
-    ]
-    
+
+    print(f"📊 進度: {current_count} / {TOTAL_TARGET}　→ 啟動 Blender...")
+
     try:
-        # 🌟 這裡加入了 timeout 參數
         process = subprocess.run(cmd, timeout=TIMEOUT_SECONDS)
-        print(f"⚠️ Blender 進程結束，Exit Code: {process.returncode}")
-        
+        print(f"⚠️  Blender 結束，Exit Code: {process.returncode}")
     except subprocess.TimeoutExpired:
-        # 如果超過時間沒跑完，就會觸發這裡
-        print(f"🚨 警告：Blender 執行超過 {TIMEOUT_SECONDS} 秒卡死，已被 Watchdog 強制終止！")
+        print(f"🚨 Blender 超過 {TIMEOUT_SECONDS} 秒未完成，強制終止並重啟...")
     except Exception as e:
-        print(f"❌ 發生未知錯誤: {e}")
-        
-    print("⏳ 等待 3 秒後重新檢查並重啟...\n")
+        print(f"❌ 未知錯誤: {e}")
+
+    new_count = count_rendered_images()
+    print(f"   本次新增: {new_count - current_count} 張（累計 {new_count} 張）")
+    print("⏳ 3 秒後重新檢查...\n")
     time.sleep(3)

@@ -4,12 +4,15 @@
 
 使用筆電視訊鏡頭，即時執行兩階段 YOLO 推論：
 1. **YOLO1** 偵測畫面中的紙箱，框出 The Box（class 0）
-2. **Crop Program** 將 YOLO1 的 BBox ROI 裁切出來
+2. **Crop Program** 依照 YOLO1 輸出的 BBox 裁切出紙箱 ROI
 3. **YOLO2** 在 ROI 內偵測瑕疵：Stain（class 0）、Puncture（class 1）
 
-用戶拿著紙箱出現在鏡頭前，系統即時框出紙箱位置與所有瑕疵。
+用戶拿著紙箱出現在鏡頭前，系統以肉眼可感受的 Realtime 同時框出 The Box / Stain / Puncture。
 
 **核心 Feature：使用 Synthetic Data Generation（合成資料）來解決真實標記資料不足的問題。**
+
+**方法論：Zero-shot Sim-to-Real Transfer** — 訓練集 100% 使用合成資料，透過 Domain Randomization
+（隨機相機、光照、地面材質、瑕疵位置/大小/貼圖）使模型直接泛化至真實場景。
 
 ---
 
@@ -26,120 +29,205 @@
 
 ```
 CardboardBox_detect/
-├── 01_Assets/                      # 素材庫
-│   ├── Ground/                     # 地面材質 (29 種，每種含 Color/Normal/Roughness)
-│   ├── HDRIs/                      # 環境光照 (20 個 .exr 檔)
+├── 01_Assets/                          # 素材庫
+│   ├── Ground/                         # 地面材質 (29 種，每種含 Color/Normal/Roughness)
+│   ├── HDRIs/                          # 環境光照 (20 個 .exr 檔)
 │   ├── decals/
-│   │   ├── defects/                # 瑕疵 Decal 貼圖 (64 張)
-│   │   │   ├── Stain/              # 污漬 (20 張)
-│   │   │   ├── Puncture/           # 破孔 (7 張)
-│   │   │   ├── Ink/                # 墨水 (12 張)
-│   │   │   ├── Scratch/            # 刮痕 (16 張)
-│   │   │   └── Surface_Damage/     # 表面損傷 (9 張)
-│   │   └── interference/           # 干擾貼圖 (條碼/標籤/彩色標籤)
+│   │   ├── defects/                    # 瑕疵 Decal 貼圖 (64 張)
+│   │   │   ├── Stain/                  # 污漬 (20 張)
+│   │   │   ├── Puncture/               # 破孔 (7 張)
+│   │   │   ├── Ink/                    # 墨水 (12 張)
+│   │   │   ├── Scratch/                # 刮痕 (16 張)
+│   │   │   └── Surface_Damage/         # 表面損傷 (9 張)
+│   │   └── interference/               # 干擾貼圖 (條碼/標籤/彩色標籤)
 │   └── real_refs/
-│       └── 0408/                   # 真實參考照片資料集
-│           ├── Roboflow_Ready/     # 已整理好可用的 124 張真實圖 (含各類別)
-│           ├── images/             # 114 張真實圖
-│           ├── labels/             # 對應 YOLO 標記 (class: 0=Box, 1=Stain, 2=Puncture)
-│           └── labels_origin/      # 原始多類別標記備份
+│       └── 0408/                       # 真實參考照片 (Val / Test 專用，不入訓練)
+│           ├── Roboflow_Ready/         # 124 張 (各類別)
+│           ├── images/                 # 114 張原始真實圖
+│           ├── labels/                 # YOLO 格式標記
+│           └── labels_origin/          # 原始多類別標記備份
 │
-├── 02_Scripts/                     # 流水線腳本 (依序執行)
-│   ├── 01_orchestrator.py          # 生成場景 JSON 劇本
-│   ├── 02_blender_render.py        # Blender 內部執行：算圖 + 輸出 Mask
-│   ├── 03_watchdog.py              # 外部守衛：自動重啟 Blender 至完成
-│   ├── 04_annotator_yolo1.py       # 從 Mask 生成 YOLO1 標記 (全圖紙箱 BBox)
-│   └── 05_cropper_yolo2.py         # 裁切 ROI + 生成 YOLO2 標記 (瑕疵座標)
+├── 02_Scripts/                         # 流水線腳本 (依序執行)
+│   ├── 00_scene_health_check.py        # Blender 場景健檢，輸出 scene_spec.md
+│   ├── 01_orchestrator.py              # 劇本生成器 (正式版，輸出到 06_Raw_Output/configs)
+│   ├── 02_blender_render.py            # Blender 內部執行：算圖 + 輸出 Mask
+│   ├── 03_watchdog.py                  # 外部守衛：自動重啟 Blender 至完成
+│   ├── 04_annotator_yolo1.py           # Mask → YOLO1 全圖 BBox labels
+│   ├── 05_cropper_yolo2.py             # 裁切 ROI → 重算座標 → YOLO2 labels
+│   ├── 06_build_dataset.py             # (待開發) 整合 train/val/test 分割 + 複製真實圖
+│   │
+│   ├── [參考用，勿修改]
+│   ├── object_orchestrator_v7.py       # 舊版劇本生成器 (上一代架構，參考邏輯用)
+│   └── hsd_pipeline_mvp_v15.py         # 上一代完整 Blender 渲染腳本 (參考邏輯用)
 │
 ├── 03_Blender_Project/
-│   └── AICV_MotherFile_Cardboard_detect.blend   # Blender 主場景
+│   └── AICV_MotherFile_Cardboard_detect.blend   # Blender 主場景 (不入版控)
 │
-├── 04_Dataset_YOLO1/               # YOLO1 訓練資料集
-│   ├── images/train/
-│   └── labels/train/
+├── 04_Dataset_YOLO1/                   # YOLO1 訓練資料集
+│   ├── images/
+│   │   ├── train/                      # 3000 張合成圖
+│   │   ├── val/                        # 30 張 (20 真實 + 10 合成)
+│   │   └── test/                       # 100 張 (80 真實 clean + 20 真實 defect)
+│   └── labels/
+│       ├── train/
+│       ├── val/
+│       └── test/
 │
-├── 05_Dataset_YOLO2/               # YOLO2 訓練資料集
-│   ├── images/train/
-│   └── labels/train/
+├── 05_Dataset_YOLO2/                   # YOLO2 訓練資料集 (紙箱 ROI)
+│   ├── images/
+│   │   ├── train/                      # 3000 張合成 ROI
+│   │   ├── val/                        # 30 張 (10 真實 clean + 20 合成 clean)
+│   │   └── test/                       # 80 張 (40 真實 clean + 40 真實 defect)
+│   └── labels/
+│       ├── train/
+│       ├── val/
+│       └── test/
 │
-├── 06_Raw_Output/                  # Blender 原始輸出
-│   ├── configs/                    # 場景劇本 JSON (50 份，已生成)
-│   ├── images/                     # 算圖輸出 PNG
-│   └── masks/                      # Segmentation Mask PNG
+├── 06_Raw_Output/                      # Blender 原始輸出 (不入版控)
+│   ├── configs/                        # 場景劇本 JSON
+│   ├── images/                         # 算圖輸出 PNG (全圖)
+│   └── masks/                          # Segmentation Mask PNG
 │
-└── venv/                           # Python 虛擬環境
+└── 07_Models/                          # 訓練完成的模型權重
+    ├── yolo1/
+    └── yolo2/
 ```
 
 ---
 
-## 合成資料生成流水線
+## Dataset 規劃（正式版）
 
-### 流程圖
+### 總算圖量：5000 張（一次渲染同時服務 YOLO1 + YOLO2）
 
-```
-[01_orchestrator.py]
-  └─ 生成 N 份 JSON 劇本 (camera/light/defect 隨機參數)
-        ↓
-[03_watchdog.py] ← 外部守衛
-  └─ 持續呼叫 Blender (背景模式)
-        ↓
-[02_blender_render.py] ← Blender 內部執行
-  └─ 讀取 JSON → 設置場景 → 算圖 → 輸出 PNG + Mask
-        ↓
-[04_annotator_yolo1.py]
-  └─ 讀取 Box Mask → 計算 BBox → 寫入 YOLO1 labels
-        ↓
-[05_cropper_yolo2.py]
-  └─ 裁切紙箱 ROI → 重算瑕疵座標 → 寫入 YOLO2 labels
-        ↓
-[訓練 YOLO1 & YOLO2]
-        ↓
-[即時推論腳本 (待開發)]
-  └─ 鏡頭 → YOLO1 → Crop → YOLO2 → 疊加顯示
-```
+| Category | 數量 | YOLO1 用途 | YOLO2 用途 |
+|----------|------|-----------|-----------|
+| `clean` | 2000 張 | 紙箱正樣本 | 負樣本（空 label）|
+| `stain_only` | 1000 張 | 紙箱正樣本 | Stain 偵測 |
+| `puncture_only` | 1000 張 | 紙箱正樣本 | Puncture 偵測 |
+| `both` | 1000 張 | 紙箱正樣本 | Stain + Puncture 多類別 |
+| **Total** | **5000 張** | | |
 
-### 場景劇本分類（01_orchestrator.py）
-
-| Category | 說明 | 目前設定比例 |
-|----------|------|-------------|
-| `clean` | 無瑕疵紙箱 | 50% (25/50) |
-| `stain_only` | 只有污漬 | 20% (10/50) |
-| `puncture_only` | 只有破孔 | 20% (10/50) |
-| `both` | 污漬 + 破孔 | 10% (5/50) |
-
-> **注意：** 目前 `TOTAL_IMAGES = 50` 為測試用小批次。正式訓練應調高至 2000–5000 張。
-
-### Blender 渲染腳本（02_blender_render.py）
-
-- 含**斷點續傳**：若 PNG 已存在則跳過，可中斷後繼續執行
-- 輸出：`06_Raw_Output/images/{frame_id:05d}.png`
-- 輸出：`06_Raw_Output/masks/{frame_id:05d}_mask_0_The_Box.png` 等
-
-### Watchdog（03_watchdog.py）
-
-- 路徑：`C:\Program Files\Blender Foundation\Blender 4.2\blender.exe`（請確認版本號）
-- `.blend` 檔：`03_Blender_Project/AICV_MotherFile_Cardboard_detect.blend`
-- 使用 `--factory-startup` 停用插件防卡死
-- 單次超過 **300 秒** 強制重啟
+> **設計原則：一次 Blender 全圖渲染 → 程式碼裁切 ROI**
+> 不在 Blender 內對準 ROI 渲染，理由：訓練時的 ROI 裁切邏輯應與推論時的 YOLO1 → crop 完全鏡像，
+> 避免訓練/推論的 ROI 分布不一致產生額外的 domain gap。
 
 ---
 
-## 真實參考資料
+### YOLO1 Dataset 分割
 
-位於 `01_Assets/real_refs/0408/`，已收集 **114 張**真實照片，附 YOLO 格式標記：
+| Split | 來源 | 數量 | 說明 |
+|-------|------|------|------|
+| **train** | 合成圖（全類別）| **3000 張** | 2000 clean + 1000 含 decal |
+| **val** | 真實照片 + 合成 | **30 張** | 20 張真實 clean + 10 張合成 clean |
+| **test** | 真實照片 | **100 張** | 80 張真實 clean + 20 張真實 defect |
 
-| 類別 | 數量 |
-|------|------|
-| clean_box | 60 張 |
-| stain | 24 張 |
-| puncture | 20 張 |
-| both | 8 張 |
-| empty_background | 22 張 |
+- Labels 格式：`0 cx cy w h`（class 0 = The Box）
+- Val/Test 的真實照片來自 `01_Assets/real_refs/0408/`
 
-`Roboflow_Ready/` 資料夾內有整理好可直接使用的版本（124 張）。
+---
 
-真實資料的 label 原始格式（三類）：class 0=Box, 1=Stain, 2=Puncture。
-混合進訓練集時需注意 class ID 對齊。
+### YOLO2 Dataset 分割
+
+| Split | 來源 | 數量 | 說明 |
+|-------|------|------|------|
+| **train** | 合成 ROI（有瑕疵）| **3000 張** | 1000 stain + 1000 puncture + 1000 both |
+| **val** | 真實 + 合成 clean ROI | **30 張** | 10 張真實 clean + 20 張合成 clean |
+| **test** | 真實照片 ROI | **80 張** | 40 張真實 clean + 40 張真實 defect |
+
+- Labels 格式：`0 cx cy w h`（Stain）/ `1 cx cy w h`（Puncture）
+- clean 圖片的 label 檔案為空
+- ROI 裁切含 **5% padding** 防止瑕疵被切邊
+
+---
+
+## 腳本設計規劃
+
+> **參考檔案（勿修改）：**
+> - `object_orchestrator_v7.py` — 舊版劇本生成器，路徑與常數與本專案不符，僅供邏輯參考
+> - `hsd_pipeline_mvp_v15.py` — 舊版完整 Blender 腳本，本專案的 02_blender_render.py 以此為基礎改寫
+
+---
+
+### 01_orchestrator.py（正式劇本生成器）
+
+基於 `object_orchestrator_v7.py` 邏輯，修正輸出路徑至 `06_Raw_Output/configs`。
+
+```python
+TOTAL_IMAGES = 50              # TEST=50 / PRODUCTION=5000
+DISTRIBUTION = {               # TEST           / PRODUCTION
+    "clean":          25,      # 25             / 2000
+    "stain_only":     10,      # 10             / 1000
+    "puncture_only":  10,      # 10             / 1000
+    "both":            5,      #  5             / 1000
+}
+OUTPUT_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
+```
+
+---
+
+### 02_blender_render.py（Blender 算圖主腳本）
+
+每幀三個 Pass：
+1. **PASS 1** — 主圖（Cycles 64 samples + Denoising）→ `06_Raw_Output/images/{frame_id}.png`
+2. **PASS 2** — 紙箱 Mask（白色 Emission，8 samples）→ `06_Raw_Output/masks/{frame_id}_mask_0_The_Box.png`
+3. **PASS 3** — 瑕疵 Mask（逐一 Alpha-Preserved Emission，8 samples）→ `06_Raw_Output/masks/{frame_id}_mask_{i}_{class_name}.png`
+
+---
+
+### 04_annotator_yolo1.py（需擴充）
+
+目前只產生 train split。未來需新增：
+- `cv2.imread` 後的 None 防呆檢查（已修復）
+- 從 `real_refs` 複製 20 張 clean 到 YOLO1 `val/`
+
+---
+
+### 05_cropper_yolo2.py（ROI 裁切）
+
+```python
+PADDING_RATIO = 0.05  # 維持
+CLASS_LIMIT   = 5     # TEST=5 / PRODUCTION=1000
+```
+
+---
+
+### 06_build_dataset.py（待開發）
+
+整合腳本，負責：
+1. 從 `06_Raw_Output/images/` 按 JSON category 分類
+2. 依比例分配 train / val / test
+3. 從 `real_refs/Roboflow_Ready/` 複製真實圖到 val / test
+4. 對齊 YOLO1 和 YOLO2 的 label 格式
+
+---
+
+## Blender 場景規格（由 scene_spec.md 確認）
+
+| 物件 | 名稱 | 說明 |
+|------|------|------|
+| 紙箱 | `Cardboard_Box` | MESH，0.303×0.265×0.210 m |
+| 相機 | `Camera` | PERSP，85mm |
+| 地面 | `Ground` | 20×20 m，Dynamic PBR |
+| 污漬 | `Stain_Decal` | Defects Collection，Rule A（投影式）|
+| 破孔 | `Puncture_Decal` | Defects Collection，Rule B（面定位式）|
+| 膠帶 | `Tape_1`, `Tape_2` | Cardboard_Box 子物件 |
+| 算圖 | Cycles | 1024×1024，RGBA，PNG |
+
+---
+
+## 真實參考資料（Val / Test 專用）
+
+位於 `01_Assets/real_refs/0408/`：
+
+| 類別 | 數量 | 用途 |
+|------|------|------|
+| clean_box | 60 張 | YOLO1 val(20) + test(80 中的 clean 部分) |
+| stain | 24 張 | YOLO1 test(defect) / YOLO2 test |
+| puncture | 20 張 | YOLO1 test(defect) / YOLO2 test |
+| both | 8 張 | YOLO1 test(defect) / YOLO2 test |
+| empty_background | 22 張 | 不使用 |
+
+> 真實資料**全部用於 Val / Test，不混入 Train。**
 
 ---
 
@@ -147,56 +235,51 @@ CardboardBox_detect/
 
 | 步驟 | 狀態 |
 |------|------|
-| 01 生成 JSON 劇本 (50 份) | **✅ 完成** |
-| 02/03 Blender 批次算圖 | **⏳ 尚未執行** |
-| 04 生成 YOLO1 資料集 | **⏳ 等待算圖完成** |
-| 05 生成 YOLO2 資料集 | **⏳ 等待算圖完成** |
-| YOLO1 模型訓練 | **⏳ 待開發** |
-| YOLO2 模型訓練 | **⏳ 待開發** |
-| 即時推論腳本（視訊鏡頭） | **⏳ 待開發** |
+| 00_scene_health_check.py | **✅ 完成** |
+| 01_orchestrator.py | **✅ 完成（50 張測試版）** |
+| 02_blender_render.py | **✅ 完成（重寫，三 Pass 架構）** |
+| 03_watchdog.py | **✅ 完成（TOTAL_TARGET=50 測試中）** |
+| 04_annotator_yolo1.py | **✅ 修復 None 檢查** |
+| 05_cropper_yolo2.py | **✅ 修復 frame_id 格式 Bug** |
+| Blender 算圖（50 張驗證）| **⏳ 待執行測試** |
+| Blender 算圖（5000 張正式）| **⏳ 待 50 張驗證通過後執行** |
+| 06_build_dataset.py | **⏳ 待開發** |
+| YOLO1 訓練 | **⏳ 待執行** |
+| YOLO2 訓練 | **⏳ 待執行** |
+| 即時推論腳本 | **⏳ 待開發** |
 
-**當前卡點：** 需執行 `03_watchdog.py` 啟動 Blender 批次算圖。
-
----
-
-## 下一步行動清單
-
-1. **確認 Blender 路徑** — 確保 `03_watchdog.py` 中的版本號正確
-2. **執行算圖** — `python 02_Scripts/03_watchdog.py`
-3. **確認 .blend 場景** — 場景內需能正確讀取 JSON 並輸出各物件的 Mask Pass
-4. **執行標記腳本** — `python 02_Scripts/04_annotator_yolo1.py`
-5. **執行裁切腳本** — `python 02_Scripts/05_cropper_yolo2.py`
-6. **訓練 YOLO1** — `yolo train model=yolov8n.pt data=yolo1.yaml`
-7. **訓練 YOLO2** — `yolo train model=yolov8n.pt data=yolo2.yaml`
-8. **開發即時推論腳本** — 串接鏡頭 + 兩段 YOLO + 即時框選顯示
+**已驗證：** 636 張合成圖訓練，YOLO1 在合成圖達 0.97 信心值；Stain 達 0.40（需更多資料）。
 
 ---
 
 ## 重要設定與常數
 
 ```python
-# 03_watchdog.py
-BLENDER_EXE = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"
-BLEND_FILE  = r"D:\CardboardBox_detect\03_Blender_Project\AICV_MotherFile_Cardboard_detect.blend"
-TOTAL_TARGET = 50        # 正式訓練請調高
-TIMEOUT_SECONDS = 300    # Blender 卡死超時門檻
+# 01_orchestrator.py (TEST → 改回 PRODUCTION 時)
+TOTAL_IMAGES = 5000
+DISTRIBUTION = {"clean": 2000, "stain_only": 1000, "puncture_only": 1000, "both": 1000}
 
-# 05_cropper_yolo2.py
-PADDING_RATIO = 0.05     # ROI 往外擴 5% 防止瑕疵被切邊
-CLASS_LIMIT = 5          # 每類最多採樣數（測試值，正式調高）
+# 03_watchdog.py (TEST → 改回 PRODUCTION 時)
+BLENDER_EXE     = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"
+BLEND_FILE      = r"D:\CardboardBox_detect\03_Blender_Project\AICV_MotherFile_Cardboard_detect.blend"
+TOTAL_TARGET    = 5000          # 測試時為 50
+TIMEOUT_SECONDS = 300
+
+# 02_blender_render.py
+scene.cycles.samples = 64       # 主圖；Mask Pass 固定為 8
+
+# 05_cropper_yolo2.py (TEST → 改回 PRODUCTION 時)
+PADDING_RATIO = 0.05
+CLASS_LIMIT   = 1000            # 測試時為 5
 ```
 
 ---
 
-## YOLO 訓練資料格式說明
+## 硬體規格
 
-### YOLO1（全圖 → 找紙箱）
-- images: `04_Dataset_YOLO1/images/train/*.png`
-- labels: `04_Dataset_YOLO1/labels/train/*.txt`
-- 格式：`0 cx cy w h`（class 0 = The Box）
-
-### YOLO2（紙箱 ROI → 找瑕疵）
-- images: `05_Dataset_YOLO2/images/train/*.png`
-- labels: `05_Dataset_YOLO2/labels/train/*.txt`
-- 格式：`0 cx cy w h` / `1 cx cy w h`（class 0 = Stain, class 1 = Puncture）
-- clean 圖片：labels 檔案為空（或不存在）
+| 項目 | 規格 | 可行性 |
+|------|------|--------|
+| GPU | NVIDIA RTX 4050（6GB VRAM）| — |
+| YOLOv8n 訓練 | batch=16, 640px → ~3.5GB | ✅ 足夠 |
+| Blender Cycles 算圖 | 建議 samples=64 | ✅ 可行 |
+| 即時雙段 YOLO 推論 | <1.5GB VRAM | ✅ 輕鬆 |
