@@ -1,0 +1,401 @@
+import bpy
+import bpy_extras
+import math
+import random
+import os
+import json
+import glob
+from mathutils import Vector, Matrix
+
+# ==========================================
+# 1. 系統路徑與常量
+# ==========================================
+blend_dir = bpy.path.abspath("//")
+if not blend_dir or blend_dir == "":
+    project_root = r"D:\AICV_Project_HSD"
+else:
+    project_root = os.path.dirname(os.path.normpath(blend_dir))
+
+CONFIG_DIR = os.path.join(project_root, "05_Output_Material", "configs")
+OUTPUT_IMG_DIR = os.path.join(project_root, "04_Output_Dataset", "images", "train")
+OUTPUT_MASK_DIR = os.path.join(project_root, "05_Output_Material", "defect_mask", "train")
+LBL_BLENDER_DIR = os.path.join(project_root, "05_Output_Material", "labels_BlenderWorld", "train")
+
+HDRI_DIR = os.path.join(project_root, "01_Assets", "HDRIs") 
+GROUND_DIR = os.path.join(project_root, "01_Assets", "Ground")
+DECALS_DEFECT_DIR = os.path.join(project_root, "01_Assets", "decals", "defects")
+
+for path in [OUTPUT_IMG_DIR, OUTPUT_MASK_DIR, LBL_BLENDER_DIR]:
+    os.makedirs(path, exist_ok=True)
+
+L_X, W_Y, H_Z = 0.303, 0.265, 0.210
+
+# ==========================================
+# 2. 核心數學與動態加載工具
+# ==========================================
+def duplicate_with_children(obj):
+    obs = []
+    def make_copy(o, parent=None):
+        new_obj = o.copy()
+        if o.data:
+            new_obj.data = o.data.copy()
+        bpy.context.collection.objects.link(new_obj)
+        obs.append(new_obj)
+        
+        if parent:
+            new_obj.parent = parent
+            new_obj.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+            
+        for child in o.children:
+            make_copy(child, new_obj)
+        return new_obj
+    
+    root_copy = make_copy(obj)
+    
+    for p in obs:
+        p.hide_render = False
+        p.hide_viewport = False
+        for mod in p.modifiers:
+            if mod.type == 'SHRINKWRAP' and mod.target == obj:
+                mod.target = root_copy
+
+    return root_copy, obs
+
+def apply_dynamic_ground(ground_obj, ground_config):
+    if not ground_obj or not ground_obj.active_material: return
+    mat = ground_obj.active_material
+    nodes = mat.node_tree.nodes
+    
+    mapping_node = nodes.get("Node_Mapping")
+    if mapping_node:
+        scale = ground_config["uv_scale"]
+        mapping_node.inputs['Scale'].default_value = (scale, scale, scale)
+        mapping_node.inputs['Rotation'].default_value[2] = math.radians(ground_config["uv_rotation_z"])
+        mapping_node.inputs['Location'].default_value[0] = ground_config.get("uv_location_x", random.uniform(-100, 100))
+        mapping_node.inputs['Location'].default_value[1] = ground_config.get("uv_location_y", random.uniform(-100, 100))
+
+    target_pbr_dir = os.path.join(GROUND_DIR, ground_config["pbr_folder"])
+    if not os.path.exists(target_pbr_dir): return 
+        
+    texture_mapping = {
+        "Tex_Color": "*Color.jpg",
+        "Tex_Roughness": "*Roughness.jpg",
+        "Tex_Normal": "*NormalDX.jpg"
+    }
+
+    for node_name, pattern in texture_mapping.items():
+        if node_name in nodes:
+            matched_files = glob.glob(os.path.join(target_pbr_dir, pattern))
+            if matched_files:
+                img_path = matched_files[0]
+                img_name = os.path.basename(img_path)
+                
+                if img_name not in bpy.data.images:
+                    new_img = bpy.data.images.load(img_path)
+                else:
+                    new_img = bpy.data.images[img_name]
+
+                nodes[node_name].image = new_img
+                if node_name != "Tex_Color":
+                    new_img.colorspace_settings.name = 'Non-Color'
+
+def apply_dynamic_decal(obj_copy, obj_type, base_name):
+    mat = obj_copy.active_material
+    if not mat or not mat.use_nodes: return
+    
+    search_dir = DECALS_DEFECT_DIR
+    if not os.path.exists(search_dir): return
+    
+    keyword = base_name.split("_")[0].lower()
+    matched_files = glob.glob(os.path.join(search_dir, f"*{keyword}*.png"))
+    
+    if matched_files:
+        chosen_img_path = random.choice(matched_files)
+        img_name = os.path.basename(chosen_img_path)
+        
+        if img_name not in bpy.data.images:
+            new_img = bpy.data.images.load(chosen_img_path)
+        else:
+            new_img = bpy.data.images[img_name]
+            
+        for node in mat.node_tree.nodes:
+            if node.type == 'TEX_IMAGE':
+                node.image = new_img
+                break 
+
+def uv_to_local_coords(face, u, v, decal_scale):
+    decal_radius = (0.1500 * decal_scale) / 2.0 
+    safe_x = max(0, (L_X / 2.0) - decal_radius - 0.01)
+    safe_y = max(0, (W_Y / 2.0) - decal_radius - 0.01)
+    safe_z = max(0, (H_Z / 2.0) - decal_radius - 0.01)
+    margin = 0.015 
+    x_b, y_b, z_b = L_X / 2.0, W_Y / 2.0, H_Z / 2.0
+    
+    if face == 'TOP':    return Vector((u * safe_x, v * safe_y, z_b + margin))
+    if face == 'BOTTOM': return Vector((u * safe_x, v * safe_y, -z_b - margin))
+    if face == 'FRONT':  return Vector((u * safe_x, -y_b - margin, v * safe_z))
+    if face == 'BACK':   return Vector((u * safe_x, y_b + margin, v * safe_z))
+    if face == 'LEFT':   return Vector((-x_b - margin, u * safe_y, v * safe_z))
+    if face == 'RIGHT':  return Vector((x_b + margin, u * safe_y, v * safe_z))
+    return Vector((0, 0, z_b + margin))
+
+def apply_face_rotation(obj, face, z_rot_degrees):
+    obj.rotation_mode = 'ZYX' 
+    r = math.radians(z_rot_degrees)
+    if face == 'TOP':    obj.rotation_euler = (0, 0, r)
+    elif face == 'BOTTOM': obj.rotation_euler = (math.pi, 0, r)
+    elif face == 'FRONT':  obj.rotation_euler = (math.pi/2, 0, r)             
+    elif face == 'BACK':   obj.rotation_euler = (-math.pi/2, 0, r)   
+    elif face == 'LEFT':   obj.rotation_euler = (0, -math.pi/2, r)            
+    elif face == 'RIGHT':  obj.rotation_euler = (0, math.pi/2, r)             
+
+def set_camera_spherical(cam, target_loc, radius, azimuth_deg, elevation_deg, jitter):
+    azimuth, elevation = math.radians(azimuth_deg), math.radians(elevation_deg)
+    cx = target_loc.x + radius * math.cos(elevation) * math.cos(azimuth)
+    cy = target_loc.y + radius * math.cos(elevation) * math.sin(azimuth)
+    cz = target_loc.z + radius * math.sin(elevation)
+    cam.location = (cx, cy, cz)
+    direction = (Vector(target_loc) + Vector(jitter)) - cam.location
+    cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+
+def get_yolo_bbox(scene, cam, obj):
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_obj = obj.evaluated_get(depsgraph)
+    mat = eval_obj.matrix_world
+    coords_2d = [bpy_extras.object_utils.world_to_camera_view(scene, cam, mat @ v.co) for v in eval_obj.data.vertices]
+    x_coords, y_coords = [c.x for c in coords_2d], [c.y for c in coords_2d]
+    x_min, x_max = max(0.0, min(x_coords)), min(1.0, max(x_coords))
+    y_min, y_max = max(0.0, min(y_coords)), min(1.0, max(y_coords))
+    width, height = x_max - x_min, y_max - y_min
+    if width <= 0 or height <= 0: return None
+    return f"{x_min + width/2:.6f} {1.0 - (y_min + height/2):.6f} {width:.6f} {height:.6f}"
+
+def setup_alpha_preserved_mask(defect_obj):
+    mat = defect_obj.active_material
+    if not mat or not mat.use_nodes: return
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if not bsdf: return
+    
+    if "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = (1, 1, 1, 1)
+        alpha_socket = bsdf.inputs.get("Alpha")
+        tree = mat.node_tree
+        geom_node = tree.nodes.new('ShaderNodeNewGeometry')
+        dot_node = tree.nodes.new('ShaderNodeVectorMath')
+        dot_node.operation = 'DOT_PRODUCT'
+        tree.links.new(geom_node.outputs['Normal'], dot_node.inputs[0])
+        tree.links.new(geom_node.outputs['Incoming'], dot_node.inputs[1])
+        abs_node = tree.nodes.new('ShaderNodeMath')
+        abs_node.operation = 'ABSOLUTE'
+        tree.links.new(dot_node.outputs['Value'], abs_node.inputs[0])
+
+        if alpha_socket and alpha_socket.is_linked:
+            source_alpha = alpha_socket.links[0].from_socket
+            mul_node = tree.nodes.new('ShaderNodeMath')
+            mul_node.operation = 'MULTIPLY'
+            tree.links.new(source_alpha, mul_node.inputs[0])
+            tree.links.new(abs_node.outputs[0], mul_node.inputs[1])
+            tree.links.new(mul_node.outputs[0], bsdf.inputs["Emission Strength"])
+        else:
+            tree.links.new(abs_node.outputs[0], bsdf.inputs["Emission Strength"])
+
+def force_purge_unused_data():
+    for _ in range(4): 
+        bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
+
+# ==========================================
+# 3. 主執行迴圈
+# ==========================================
+def run_v15_pipeline():
+    scene = bpy.context.scene
+    cam = bpy.data.objects.get("Camera")
+    original_box = bpy.data.objects.get("Cardboard_Box")
+    scene.render.engine = 'CYCLES'
+    
+    json_files = sorted(glob.glob(os.path.join(CONFIG_DIR, "*.json")))
+    if not json_files: return print(f"❌ 找不到 JSON 劇本！")
+
+    orig_cam_loc = cam.location.copy()
+    orig_cam_rot = cam.rotation_euler.copy()
+    world_tree = scene.world.node_tree
+    mapping_node = world_tree.nodes.get("Mapping")
+    env_node = world_tree.nodes.get("Environment Texture") 
+    orig_hdri_rot = mapping_node.inputs['Rotation'].default_value[2] if mapping_node else 0.0
+
+    original_states = {}
+    for obj in scene.objects:
+        original_states[obj.name] = {"hide_render": obj.hide_render, "hide_viewport": obj.hide_viewport}
+        if obj.name not in ["Camera", "Ground"] and "Light" not in obj.name:
+            obj.hide_render, obj.hide_viewport = True, True
+
+    try:
+        for json_path in json_files:
+            with open(json_path, 'r') as f: config = json.load(f)
+            frame_id = config["frame_id"]
+            
+            target_img_path = os.path.join(OUTPUT_IMG_DIR, f"{frame_id}.png")
+            if os.path.exists(target_img_path):
+                print(f"⏩ 發現已完成的圖檔 {frame_id}.png，自動跳過...")
+                continue
+            
+            print(f"--- 執行劇本: {frame_id} ---")
+            
+            objects_to_delete, active_defects = [], []
+
+            box_copy, all_parts = duplicate_with_children(original_box)
+            objects_to_delete.extend(all_parts)
+            
+            loc_xy = config["box"].get("location_xy", [0.0, 0.0])
+            rot_z = config["box"].get("rotation_z", 0.0)
+            box_copy.location = (loc_xy[0], loc_xy[1], 0)
+            box_copy.rotation_euler = (0, 0, rot_z)
+
+            bpy.context.view_layer.update()
+            lowest_z = min([(box_copy.matrix_world @ Vector(c)).z for c in box_copy.bound_box])
+            box_copy.location.z -= lowest_z
+            bpy.context.view_layer.update()
+
+            for obj_data in config.get("objects", []):
+                if obj_data["rule"] == "B":
+                    orig_obj = bpy.data.objects.get(obj_data["name"])
+                    if orig_obj:
+                        obj_copy = orig_obj.copy()
+                        obj_copy.data = orig_obj.data.copy()
+                        bpy.context.collection.objects.link(obj_copy)
+                        objects_to_delete.append(obj_copy)
+                        obj_copy.hide_render = False
+                        
+                        if obj_copy.active_material: 
+                            obj_copy.active_material = obj_copy.active_material.copy()
+                            apply_dynamic_decal(obj_copy, obj_data["type"], obj_data["name"])
+                            
+                        s = obj_data["scale"]
+                        obj_copy.parent = box_copy
+                        obj_copy.location = uv_to_local_coords(obj_data["face"], obj_data["u"], obj_data["v"], s)
+                        apply_face_rotation(obj_copy, obj_data["face"], obj_data.get("rotation", 0))
+                        obj_copy.scale = (s, s, s)
+                        mod = obj_copy.modifiers.new(name="Wrap", type='SHRINKWRAP')
+                        mod.target = box_copy
+                        mod.wrap_method = 'NEAREST_SURFACEPOINT'
+                        mod.offset = 0.0002 + (obj_data["z_index"] * 0.0001)
+                        if obj_data["type"] == "defect": active_defects.append({"obj": obj_copy, "class_name": obj_data["name"]})
+
+            for obj_data in config.get("objects", []):
+                if obj_data["rule"] == "A":
+                    orig_obj = bpy.data.objects.get(obj_data["name"])
+                    if orig_obj:
+                        empty_pivot = bpy.data.objects.new(f"Empty_Pivot_{obj_data['name']}", None)
+                        bpy.context.collection.objects.link(empty_pivot)
+                        empty_pivot.location = box_copy.location 
+                        empty_pivot.rotation_euler = obj_data["empty_rotation"]
+                        objects_to_delete.append(empty_pivot)
+
+                        obj_copy = orig_obj.copy()
+                        obj_copy.data = orig_obj.data.copy()
+                        bpy.context.collection.objects.link(obj_copy)
+                        objects_to_delete.append(obj_copy)
+                        obj_copy.hide_render = False
+                        
+                        if obj_copy.active_material: 
+                            obj_copy.active_material = obj_copy.active_material.copy()
+                            apply_dynamic_decal(obj_copy, obj_data["type"], obj_data["name"])
+
+                        obj_copy.parent = empty_pivot
+                        obj_copy.location = (0, 0, 0.25) 
+                        s = obj_data["scale"]
+                        obj_copy.scale = (s, s, s)
+                        obj_copy.rotation_euler = (0, 0, math.radians(obj_data.get("rotation", 0)))
+                        mod = obj_copy.modifiers.new(name="Wrap", type='SHRINKWRAP')
+                        mod.target = box_copy
+                        mod.wrap_method = 'PROJECT'
+                        mod.use_project_z = True
+                        mod.use_negative_direction = True
+                        mod.offset = 0.0002 + (obj_data["z_index"] * 0.0001) 
+                        if obj_data["type"] == "defect": active_defects.append({"obj": obj_copy, "class_name": obj_data["name"]})
+
+            set_camera_spherical(cam, box_copy.location, config["camera"]["radius"], config["camera"]["azimuth"], config["camera"]["elevation"], config["camera"]["target_jitter"])
+            
+            if env_node and mapping_node and os.path.exists(HDRI_DIR):
+                hdri_files = [f for f in os.listdir(HDRI_DIR) if f.endswith(".exr")]
+                if hdri_files:
+                    chosen_hdri = random.choice(hdri_files)
+                    hdri_path = os.path.join(HDRI_DIR, chosen_hdri)
+                    if chosen_hdri not in bpy.data.images:
+                        bpy.data.images.load(hdri_path)
+                    env_node.image = bpy.data.images[chosen_hdri]
+                mapping_node.inputs['Rotation'].default_value[2] = math.radians(config["environment"]["hdri_rotation_z"])
+            
+            ground_obj = bpy.data.objects.get("Ground")
+            if ground_obj and "ground" in config["environment"]:
+                apply_dynamic_ground(ground_obj, config["environment"]["ground"])
+
+            box_yolo = get_yolo_bbox(scene, cam, box_copy)
+            if box_yolo:
+                with open(os.path.join(LBL_BLENDER_DIR, f"{frame_id}.txt"), "w") as f: f.write(f"0 {box_yolo}\n")
+
+            scene.cycles.use_denoising = True 
+            scene.cycles.samples = 128
+            scene.render.filepath = os.path.join(OUTPUT_IMG_DIR, f"{frame_id}.png")
+            bpy.ops.render.render(write_still=True)
+            
+            if active_defects:
+                world_bg = scene.world.node_tree.nodes.get("Background")
+                orig_bg_strength = world_bg.inputs[1].default_value if world_bg else 1.0
+                if world_bg: world_bg.inputs[1].default_value = 0.0
+                
+                if ground_obj: ground_obj.hide_render = True
+                
+                black_mat = bpy.data.materials.new(name="Temp_Black")
+                black_mat.use_nodes = True
+                black_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0, 0, 0, 1)
+                box_copy.active_material = black_mat
+                
+                for obj in objects_to_delete:
+                    if "Tape" in obj.name or "labels" in obj.name or "Barcode" in obj.name: obj.hide_render = True
+                
+                scene.cycles.use_denoising = False 
+                scene.cycles.samples = 8
+                
+                # 💡 關鍵修復點：先替所有人記錄原本帶有貼圖的材質
+                for d in active_defects:
+                    d["orig_mat"] = d["obj"].active_material
+
+                for i, target_defect in enumerate(active_defects):
+                    # 1. 所有人先換上黑衣服
+                    for d in active_defects: d["obj"].active_material = black_mat
+                    
+                    # 2. 只有主角換回「原本帶有貼圖的材質」，並拷貝一份來做發光處理
+                    target_obj = target_defect["obj"]
+                    target_obj.active_material = target_defect["orig_mat"].copy() 
+                    setup_alpha_preserved_mask(target_obj)
+                    
+                    scene.render.filepath = os.path.join(OUTPUT_MASK_DIR, f"{frame_id}_mask_{i}_{target_defect['class_name']}.png")
+                    bpy.ops.render.render(write_still=True)
+                
+                if world_bg: world_bg.inputs[1].default_value = orig_bg_strength
+                if ground_obj: ground_obj.hide_render = False
+                bpy.data.materials.remove(black_mat, do_unlink=True)
+                
+            for obj in objects_to_delete: 
+                bpy.data.objects.remove(obj, do_unlink=True)
+
+        print("🎉 渲染任務全數完成！材質遮罩 Bug 已修復。")
+
+    finally:
+        for obj_name, states in original_states.items():
+            if obj_name in bpy.data.objects:
+                bpy.data.objects[obj_name].hide_render = states["hide_render"]
+                bpy.data.objects[obj_name].hide_viewport = states["hide_viewport"]
+        
+        cam.location = orig_cam_loc
+        cam.rotation_euler = orig_cam_rot
+        if mapping_node:
+            mapping_node.inputs['Rotation'].default_value[2] = orig_hdri_rot
+            
+        bpy.context.view_layer.update()
+        
+        force_purge_unused_data()
+        print("🔄 已還原母體狀態，並執行深度記憶體清理 (未存檔)。")
+
+if __name__ == "__main__": 
+    run_v15_pipeline()
