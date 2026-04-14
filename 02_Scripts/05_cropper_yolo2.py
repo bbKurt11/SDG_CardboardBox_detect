@@ -28,7 +28,7 @@ DEFECT_CLASS_MAP = {"Stain_Decal": 0, "Puncture_Decal": 1}
 
 # 🌟 資料平衡器 (Undersampling) 🌟
 # 防止 Clean 被過度採樣，嚴格限制各類數量
-CLASS_LIMIT = 5
+CLASS_LIMIT = 50   # TEST=50 / PRODUCTION=1000
 class_counts = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
 
 # 🌟 邊界保護 (Padding) 🌟

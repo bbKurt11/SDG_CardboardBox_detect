@@ -26,12 +26,12 @@ if hasattr(sys.stderr, 'reconfigure'):
 # ==========================================
 # 1. 常數設定
 # ==========================================
-TOTAL_IMAGES = 50              # TEST=50 / PRODUCTION=5000
-DISTRIBUTION = {               # TEST / PRODUCTION
-    "clean":          25,      #  25  / 2000
-    "stain_only":     10,      #  10  / 1000
-    "puncture_only":  10,      #  10  / 1000
-    "both":            5,      #   5  / 1000
+TOTAL_IMAGES = 500             # TEST=500 / PRODUCTION=5000
+DISTRIBUTION = {               # TEST  / PRODUCTION
+    "clean":          250,     #  250  / 2000
+    "stain_only":     100,     #  100  / 1000
+    "puncture_only":  100,     #  100  / 1000
+    "both":            50,     #   50  / 1000
 }
 
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
