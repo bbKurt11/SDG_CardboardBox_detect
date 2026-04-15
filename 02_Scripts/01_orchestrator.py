@@ -66,7 +66,7 @@ def generate_config(frame_id: str, category: str) -> dict:
         "camera": {
             "radius":        random.uniform(1.2, 2.5),
             "azimuth":       random.uniform(0, 360),
-            "elevation":     random.uniform(30, 70),
+            "elevation":     random.uniform(20, 80),   # 擴大俯仰角：覆蓋低角度側視與高角度俯視
             "target_jitter": [random.uniform(-0.02, 0.02) for _ in range(3)],
         },
         "environment": {

@@ -247,6 +247,29 @@ def run_pipeline():
     scene.render.resolution_y          = 640
     scene.render.resolution_percentage = 100
 
+    # ==========================================
+    # GPU 加速設定（RTX 4050 OptiX）
+    # 背景模式 (-b) 下 Blender 不會自動啟用 GPU，必須明確設定
+    # ==========================================
+    cycles_prefs = bpy.context.preferences.addons['cycles'].preferences
+    # 優先嘗試 OptiX（RTX 專屬，比 CUDA 快 20-40%）；失敗則 fallback 到 CUDA
+    for device_type in ('OPTIX', 'CUDA'):
+        try:
+            cycles_prefs.compute_device_type = device_type
+            cycles_prefs.get_devices()
+            enabled = [d for d in cycles_prefs.devices if d.type != 'CPU']
+            if enabled:
+                for d in cycles_prefs.devices:
+                    d.use = (d.type != 'CPU')   # 只啟用 GPU，停用 CPU 裝置
+                scene.cycles.device = 'GPU'
+                print(f"  ✅ GPU 算圖已啟用 ({device_type})：{[d.name for d in enabled]}")
+                break
+        except Exception as e:
+            print(f"  ⚠️ {device_type} 不可用，嘗試下一個... ({e})")
+    else:
+        scene.cycles.device = 'CPU'
+        print("  ⚠️ 未找到可用 GPU，fallback 到 CPU 算圖")
+
     json_files = sorted(glob.glob(os.path.join(CONFIG_DIR, "*.json")))
     if not json_files:
         print(f"❌ 找不到 JSON 劇本！路徑: {CONFIG_DIR}")
@@ -407,7 +430,7 @@ def run_pipeline():
             # PASS 1: 主圖 (彩色，含 Denoising)
             # ==========================================
             scene.cycles.use_denoising = True
-            scene.cycles.samples       = 64
+            scene.cycles.samples       = 128   # 升級2：GPU 加速後提升樣本數，降低高光噪點
             scene.render.filepath      = os.path.join(OUTPUT_IMG_DIR, f"{frame_id}.png")
             bpy.ops.render.render(write_still=True)
             print(f"  ✅ PASS1 主圖: {frame_id}.png")
