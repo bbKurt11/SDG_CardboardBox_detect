@@ -62,9 +62,10 @@ CardboardBox_detect/
 │   ├── 01_orchestrator.py                  # 劇本生成器：輸出 JSON 到 06_Raw_Output/configs/
 │   ├── 02_blender_render.py                # Blender 內部腳本：三 Pass 算圖 + Mask 輸出
 │   ├── 03_watchdog.py                      # 外部守衛：驗證 configs → 啟動 Blender → 自動重啟
-│   ├── 04_annotator_yolo1.py               # Box Mask → YOLO1 全圖 BBox labels + QA 視覺化
-│   ├── 05_cropper_yolo2.py                 # 裁切紙箱 ROI → 重算瑕疵座標 → YOLO2 labels + QA 視覺化
+│   ├── 04_annotator_yolo1.py               # Box Mask → YOLO1 全圖 BBox labels + QA 視覺化（無增強）
+│   ├── 05_cropper_yolo2.py                 # 裁切紙箱 ROI → 增強 → YOLO2 labels + QA 視覺化
 │   ├── 06_build_dataset.py                 # (待開發) train/val/test 分割 + 複製真實圖
+│   ├── 07_augment_test.py                  # 影像增強視覺測試工具（比較原圖/YOLO1/YOLO2 效果）
 │   ├── scene_spec.md                       # 00_scene_health_check 輸出的場景規格文件
 │   ├── scene_spec.json                     # 同上，JSON 格式
 │   │
@@ -97,9 +98,13 @@ CardboardBox_detect/
 │   ├── images/                             # 全圖 PNG（640×640，RGBA）
 │   ├── masks/                              # Segmentation Mask PNG
 │   ├── annotation/                         # (預留)
+│   ├── images_ready/                       # 增強前的乾淨圖備份（供回溯比較）
+│   │   ├── yolo1/                          # 04_annotator 輸出：原始全圖
+│   │   └── yolo2/                          # 05_cropper 輸出：原始乾淨 ROI
+│   ├── images_enhancement_test/            # 07_augment_test.py 輸出的視覺比較圖
 │   └── qa_visualization/
 │       ├── yolo1/                          # 04_annotator 輸出：綠框標紙箱，人眼 QA
-│       └── yolo2/                          # 05_cropper 輸出：藍框 Stain / 黃框 Puncture，人眼 QA
+│       └── yolo2/                          # 05_cropper 輸出：藍框 Stain / 黃框 Puncture（增強後），人眼 QA
 │
 └── 07_Models/                              # 訓練完成的模型權重（待建立）
     ├── yolo1/
@@ -232,8 +237,17 @@ TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
 
 讀取 `06_Raw_Output/masks/{frame_id}_mask_0_The_Box.png`，用 OpenCV `findContours` 找最大輪廓，輸出 YOLO1 全圖 BBox。
 
+**YOLO1 不套用影像增強**（全圖偵測紙箱，合成圖與真實圖差距不大，增強無益）。
+
+資料流：
+```
+06_Raw_Output/images/        → 06_Raw_Output/images_ready/yolo1/   (乾淨備份)
+                             → 04_Dataset_YOLO1/images/train/       (直接複製，無增強)
+```
+
 輸出：
-- `04_Dataset_YOLO1/images/train/{frame_id}.png`（複製原圖）
+- `06_Raw_Output/images_ready/yolo1/{frame_id}.png`（備份原圖）
+- `04_Dataset_YOLO1/images/train/{frame_id}.png`（訓練圖，與原圖相同）
 - `04_Dataset_YOLO1/labels/train/{frame_id}.txt`（`0 cx cy w h`）
 - `06_Raw_Output/qa_visualization/yolo1/qa_{frame_id}.png`（綠框，人眼 QA）
 
@@ -241,7 +255,7 @@ TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
 
 ### 05_cropper_yolo2.py
 
-從全圖裁切紙箱 ROI，並重算瑕疵座標為 ROI 內的 YOLO 格式。
+從全圖裁切紙箱 ROI，套用 Sim-to-Real 增強後輸出 YOLO2 訓練資料。
 
 **關鍵設計（防止標框錯誤）：**
 
@@ -258,10 +272,54 @@ PADDING_RATIO = 0.05   # 維持
 CLASS_LIMIT   = 50     # TEST=50 / PRODUCTION=1000
 ```
 
+資料流：
+```
+06_Raw_Output/images/  →  [crop ROI]
+                       →  06_Raw_Output/images_ready/yolo2/    (乾淨 ROI 備份，未增強)
+                       →  [augment_yolo2()]
+                       →  05_Dataset_YOLO2/images/train/       (增強後進訓練)
+```
+
 輸出：
-- `05_Dataset_YOLO2/images/train/{frame_id}.png`（ROI 圖）
+- `06_Raw_Output/images_ready/yolo2/{frame_id}.png`（備份原始 ROI）
+- `05_Dataset_YOLO2/images/train/{frame_id}.png`（增強後訓練圖）
 - `05_Dataset_YOLO2/labels/train/{frame_id}.txt`（有瑕疵才建檔）
-- `06_Raw_Output/qa_visualization/yolo2/qa_{frame_id}.png`（藍框 Stain / 黃框 Puncture，僅有瑕疵圖）
+- `06_Raw_Output/qa_visualization/yolo2/qa_{frame_id}.png`（增強後標框，藍=Stain，黃=Puncture）
+
+---
+
+### Sim-to-Real 影像增強策略
+
+> **⚠️ 注意：目前增強參數為初始校準版本，效果尚未完整驗證。**
+> **待 YOLO1 / YOLO2 fine-tune 後，依據 val/test 數據結果（mAP、混淆矩陣）回頭微調增強強度。**
+
+**增強對象：僅 YOLO2 train 的合成 ROI**
+
+| 對象 | 策略 | 理由 |
+|------|------|------|
+| YOLO1 train | 無增強 | 全圖偵測紙箱，合成/真實差距可接受 |
+| YOLO2 train | 見下表 | ROI 為 YOLO1 crop 放大，真實畫質明顯降級 |
+| Val / Test | 絕對不增強 | 為真實照片，需誠實反映部署效果 |
+
+**YOLO2 增強參數（對齊 Acer Nitro AN515 720p CMOS webcam）：**
+
+```python
+# 推論裝置：Acer Nitro AN515，720p 基礎 CMOS，無 AWB，H.264 串流壓縮
+def augment_yolo2(img):
+    # 冷色偏移（固定色溫無 AWB，室內偏冷藍）
+    R -= 6,  B += 10
+    # 對比壓縮（webcam 動態範圍比 Blender 渲染窄）
+    img = img * 0.90 + 13
+    # 輕微柔焦（720p crop 放大後解析度降級）
+    GaussianBlur ksize=3
+    # JPEG 壓縮（H.264 串流色塊）
+    JPEG quality=72
+    # 輕量噪點（基礎 CMOS 感光元件）
+    Gaussian noise std=4
+```
+
+**07_augment_test.py**：視覺測試工具，從 `06_Raw_Output/images/` 取樣 6 張，
+輸出「原圖 | YOLO1 | YOLO2」三欄比較圖到 `06_Raw_Output/images_enhancement_test/`。
 
 ---
 
@@ -313,8 +371,9 @@ CLASS_LIMIT   = 50     # TEST=50 / PRODUCTION=1000
 | 01_orchestrator.py | **✅ 完成（500 張測試版）** |
 | 02_blender_render.py | **✅ 完成（三 Pass，640×640）** |
 | 03_watchdog.py | **✅ 完成（含 config 驗證、UTF-8 fix）** |
-| 04_annotator_yolo1.py | **✅ 完成（含 QA 視覺化）** |
-| 05_cropper_yolo2.py | **✅ 完成（findNonZero 跨面修復、QA 視覺化）** |
+| 04_annotator_yolo1.py | **✅ 完成（無增強，備份至 images_ready/yolo1）** |
+| 05_cropper_yolo2.py | **✅ 完成（findNonZero 跨面修復 + Sim-to-Real 增強 + 備份）** |
+| 07_augment_test.py | **✅ 完成（視覺測試工具，增強參數待 YOLO fine-tune 後微調）** |
 | Blender 算圖（50 張驗證）| **✅ 畫面品質確認通過** |
 | Blender 算圖（500 張測試）| **⏳ 下一步執行** |
 | Blender 算圖（5000 張正式）| **⏳ 待 500 張驗證通過後執行** |

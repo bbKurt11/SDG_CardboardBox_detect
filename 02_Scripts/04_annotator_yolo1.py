@@ -2,30 +2,38 @@ import cv2
 import os
 import glob
 import shutil
+import sys
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8')
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 RAW_IMG_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
 RAW_MASK_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "masks")
+
+# 原始乾淨圖備份（未增強）
+READY_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images_ready", "yolo1")
+# YOLO1 訓練資料夾（直接複製，無增強）
 YOLO1_IMG_DIR = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", "images", "train")
 YOLO1_LBL_DIR = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", "labels", "train")
 QA_DIR        = os.path.join(PROJECT_ROOT, "06_Raw_Output", "qa_visualization", "yolo1")
 
-os.makedirs(YOLO1_IMG_DIR, exist_ok=True)
-os.makedirs(YOLO1_LBL_DIR, exist_ok=True)
-os.makedirs(QA_DIR, exist_ok=True)
+for d in [READY_DIR, YOLO1_IMG_DIR, YOLO1_LBL_DIR, QA_DIR]:
+    os.makedirs(d, exist_ok=True)
 
 print("📦 開始處理 YOLO1 數據 (全圖找紙箱)...")
 
 for img_path in glob.glob(os.path.join(RAW_IMG_DIR, "*.png")):
     base_name = os.path.splitext(os.path.basename(img_path))[0]
     box_mask_path = os.path.join(RAW_MASK_DIR, f"{base_name}_mask_0_The_Box.png")
-    
+
     if not os.path.exists(box_mask_path):
         continue
 
-    # 讀取 Box Mask 並二值化
     mask = cv2.imread(box_mask_path, cv2.IMREAD_GRAYSCALE)
     if mask is None:
         print(f"⚠️ 無法讀取 Mask，跳過: {box_mask_path}")
@@ -36,22 +44,23 @@ for img_path in glob.glob(os.path.join(RAW_IMG_DIR, "*.png")):
     if not contours:
         continue
 
-    # 取得最大輪廓 (紙箱)
     largest_contour = max(contours, key=cv2.contourArea)
     x, y, w, h = cv2.boundingRect(largest_contour)
     img_h, img_w = mask.shape
 
-    # 轉換為 YOLO 格式 (class_id = 0)
     cx, cy = (x + w/2) / img_w, (y + h/2) / img_h
     yolo_w, yolo_h = w / img_w, h / img_h
     yolo_label = f"0 {cx:.6f} {cy:.6f} {yolo_w:.6f} {yolo_h:.6f}\n"
 
-    # 複製圖片與寫入標籤
+    # 備份原始乾淨圖到 images_ready/yolo1/
+    shutil.copy(img_path, os.path.join(READY_DIR, f"{base_name}.png"))
+
+    # YOLO1 無增強，直接複製原圖進 train 資料夾
     shutil.copy(img_path, os.path.join(YOLO1_IMG_DIR, f"{base_name}.png"))
     with open(os.path.join(YOLO1_LBL_DIR, f"{base_name}.txt"), "w") as f:
         f.write(yolo_label)
 
-    # QA 視覺化：在原圖上畫出紙箱 BBox，供人眼確認標框正確性
+    # QA 視覺化
     qa_img = cv2.imread(img_path)
     if qa_img is not None:
         qa_h, qa_w = qa_img.shape[:2]
@@ -65,4 +74,6 @@ for img_path in glob.glob(os.path.join(RAW_IMG_DIR, "*.png")):
         cv2.imwrite(os.path.join(QA_DIR, f"qa_{base_name}.png"), qa_img)
 
 print("✅ YOLO1 數據處理完成！")
-print(f"   QA 視覺化圖存於: {QA_DIR}")
+print(f"   備份（原始）: {READY_DIR}")
+print(f"   訓練資料夾  : {YOLO1_IMG_DIR}")
+print(f"   QA 視覺化   : {QA_DIR}")
