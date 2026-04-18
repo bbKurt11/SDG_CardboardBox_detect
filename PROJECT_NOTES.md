@@ -36,7 +36,7 @@ CardboardBox_detect/
 │   ├── HDRIs/                              # 環境光照 (.exr，20 個)
 │   ├── decals/
 │   │   ├── defects/                        # 瑕疵 Decal 貼圖
-│   │   │   ├── Stain/                      # 污漬 (20 張 .png，帶 Alpha)
+│   │   │   ├── Stain/                      # 污漬 (17 張 .png，帶 Alpha，2026-04-18 刪除 3 張並重新編號)
 │   │   │   ├── Puncture/                   # 破孔 (7 張)
 │   │   │   ├── Ink/                        # 墨水 (12 張)
 │   │   │   ├── Scratch/                    # 刮痕 (16 張)
@@ -323,7 +323,7 @@ def augment_yolo2(img):
     # 輕微柔焦（720p crop 放大後解析度降級）
     GaussianBlur ksize=3
     # JPEG 壓縮（H.264 串流色塊）
-    JPEG quality=72
+    JPEG quality=82   # 2026-04-18 調整：72→82，減少暗部假紋理干擾 Stain 特徵學習
     # 輕量噪點（基礎 CMOS 感光元件）
     Gaussian noise std=4
 ```
@@ -492,6 +492,10 @@ Patience=50 的意思是「連續 50 epoch 沒出現新 best fitness 就停」�
 - **YOLO1 無增強**：這次還不是主因（last.pt 已能工作），但正式 5000 張時仍建議加 mosaic/HSV 以擴展泛化
 - **Test 109/114 的 5 張失敗**：值得逐張檢查（特定姿態？極端光照？）
 
+**4/18 11:24 am新增:要回blender重新調整一下stain的shader, 因為實拍跟合成數據有特徵上的差別，相信調整後stain的表現會大提升；兩個階段的yolo的config可以調高一點。
+
+負樣本增強我個人認為大成功! 可以再研究結論特別提及。且最後可以拿所有實驗的predicted test images進行疊圖。
+
 ### 給正式 5000 張訓練的校正清單
 
 1. **Val 與 Test 必須解耦**：從 test 114 張抽 20-30 張獨立為 val，移出 test
@@ -508,10 +512,188 @@ Patience=50 的意思是「連續 50 epoch 沒出現新 best fitness 就停」�
 | `09_predict_yolo1.py` | `DEFAULT_WEIGHTS` best.pt → last.pt | best.pt 不可用 |
 | `09_predict_yolo1.py` | 粗框 4px、字體 0.9/2，加 `The Box` 前綴 | demo 標示太細太淡 |
 | `05_cropper_yolo2.py` | 5% padding 註解停用（保留備用） | 目視 BBox 精準，padding 暫不需要 |
+| `05_cropper_yolo2.py` | MORPH_CLOSE kernel Stain 5×5→7×7 / Puncture 保持 5×5 | 7×7 連接跨面 Stain 碎片；Puncture 保持邊緣精準 |
+| `05_cropper_yolo2.py` | JPEG quality 72→82 | 減少暗部假紋理干擾 Stain 特徵學習 |
+| `01_orchestrator.py` | Puncture scale 下限 0.20→0.25 | 過小 BBox（<25px）推論 conf 極低，無訓練意義 |
+| `01_orchestrator.py` | 新增 `environment.bg_strength: 0.8~1.5` | 避免過暗 HDRI 造成全黑場景 |
+| `02_blender_render.py` | `apply_dynamic_decal` Puncture 載入時強制 Non-Color | 預設 sRGB 讓深色破口被 gamma curve 扭曲 |
+| `02_blender_render.py` | PASS1 前套用 `bg_strength` 倍率；frame 結束還原至真實原值 | 防止多幀間 bg_strength 累乘 |
 
 ---
 
-## 目前進度（截至 2026-04-17）
+## YOLO2 500 張 Smoke Test 研究小結（2026-04-18）
+
+### 訓練結果
+
+- 指令：`python 08_train.py --target yolo2`（yolov8n.pt, batch=32, epochs=300, patience=50）
+- Train loss：**持續下降**（box ~2.5→1.0，cls ~5.5→0.85，dfl ~2.2→0.9）— 模型確實在學習
+- Val metrics：**mAP50 ≈ 0.15~0.25（劇烈震盪），mAP50-95 ≈ 0.05~0.10**
+- **Results CSV 消失**：`exist_ok=True` 覆蓋 run 時 Ultralytics 不重建 results.csv（`07_Models/yolo2/` 無 CSV）
+
+### 混淆矩陣（Confusion Matrix，val 集）
+
+| True＼Predicted | Stain | Puncture | background |
+|-----------------|-------|----------|------------|
+| Stain           | 0%    | —        | **100%** ← Stain 完全漏偵測 |
+| Puncture        | —     | **74%**  | 26% |
+| background      | 35%   | **65%**  | 35% |
+
+- **Stain recall = 0%**：val 集所有 Stain GT 被判為 background
+- **Puncture recall = 74%**：表現尚可
+- **Background FP 極高**：65% 的 background 被誤判為 Puncture（模型過度 fire）
+
+### 預測圖目視評估（test 集）
+
+| 現象 | 評估 |
+|------|------|
+| Stain 框碎片化（同一塊污漬出現 3-4 個重疊框）| ⚠️ 位置偏差大，IoU < threshold，val 集計為 FP |
+| Puncture 單框，信心值 0.71~0.81 | ✅ 視覺上合理 |
+| 部分 Stain/Puncture 標在紙箱邊緣外（背景地面）| ❌ Background FP 問題明確 |
+| Low-conf Stain (0.33, 0.35) 出現在非污漬區域 | ❌ 假陽性 |
+
+### 根本原因分析
+
+1. **訓練資料嚴重不足**：196 張（目標 3000 張），其中 stain=100、puncture=50、both=50
+   → 模型對 Stain 特徵學習不完整，碎片化而非 bbox 精準
+2. **Background FP 來源**：ROI 內包含紙箱邊緣、膠帶、印刷文字等非瑕疵紋理
+   → 模型誤把某些紋理認定為瑕疵，尤其 Puncture（深色小圓）與紙紋相似
+3. **負樣本不足**：YOLO2 train 的 50 張 clean（空 label）佔比過低，模型沒有足夠的「純紙箱背景不要 fire」學習訊號
+4. **Sim-to-Real gap**：增強參數（冷色偏移、模糊、JPEG 壓縮）可能改變了 Stain 色調使 val 集 IoU 失配
+5. **Val 集太小（40 張）+ Stain 樣本少**：mAP 震盪大，單張偏差就影響整體指標
+
+### 已確認的設計決策
+
+- **`05_cropper_yolo2.py` padding 保持停用**：YOLO1 BBox 已非常精準（目視確認），啟用 padding 只會引入更多背景紋理，加劇 Background FP 問題；正式 5000 張後視需要再評估
+
+### ⚠️ 關於 best.pt vs last.pt（YOLO2 與 YOLO1 情況不同）
+
+YOLO1 的 `best.pt` 被 epoch 1 鎖死是**極端特例**，三因素同時湊巧（COCO pretrain 強先驗 + val⊂test + LR warmup）。YOLO2 的 Stain/Puncture 在 COCO 無先驗，epoch 1 不會複製這個問題。
+
+YOLO2 的 val 指標問題是**雜訊太大導致 patience 提早觸發**，解法是：
+- `--patience 20`（縮短，讓 best.pt 在 loss 仍下降時更新）
+- `save_period=10`（每 10 epoch 存一次 checkpoint，人工挑選）
+- 擴大 val 集至 60~80 張（降低指標震盪）
+
+### 待驗證實驗：加入 empty_background 負樣本（可在 smoke test 階段先試）
+
+**目的**：解決 Background FP 問題，不必等 5000 張正式訓練。
+
+**做法**：
+- 將 `01_Assets/real_refs/0408/empty_background/` 22 張加入 `05_Dataset_YOLO2/images/train/`（空 label 負樣本）
+- 重新跑 `python 08_train.py --target yolo2`，對比混淆矩陣的 background FP 欄是否下降
+
+**預期效果**：讓模型見到純背景紋理（無紙箱、無瑕疵），降低把地面 / 牆面誤判為瑕疵的傾向。
+
+### 給正式 5000 張訓練的校正清單（YOLO2）
+
+1. **資料量是主因**：3000 張 ROI（1000 stain + 1000 puncture + 1000 both）預期可顯著改善 Stain recall
+2. **負樣本強化**：`empty_background/` 22 張效果先在 smoke test 驗證；正式版考慮提高 clean 比例至 500 張
+3. **提高 Stain mask threshold 可信度**：確認 `05_cropper_yolo2.py` threshold=8 不會引入噪點標框
+4. **Stain 碎片化改善**：`MORPH_CLOSE` kernel 可加大（目前 5×5），減少多框覆蓋同一瑕疵
+5. **Val/Test 解耦 + Val 擴大至 60~80 張**（與 YOLO1 校正清單相同）
+6. **`--patience 20` + `save_period=10`** 防止 val 雜訊造成訓練提早終止
+7. **Augmentation 強度**：待資料量足後，比對 val mAP 決定是否調低冷色偏移/模糊強度
+
+---
+
+## 實驗版本管理（2026-04-18 重組）
+
+模型與 Dataset 均按實驗命名，每次新實驗只需改三個常數（`08_train.py`）：
+
+```python
+EXPERIMENT_NAME  = "smoke_test_v2_HN"   # 模型輸出到 07_Models/{EXPERIMENT_NAME}/
+YOLO1_DATA_EXP   = "smoke_test_v2_HN"   # YOLO1 data → 04_Dataset_YOLO1/{YOLO1_DATA_EXP}/
+YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 data → 05_Dataset_YOLO2/{YOLO2_DATA_EXP}/
+```
+
+`09_predict_yolo1.py`、`10_predict_yolo2.py`、`11_realtime_demo.py` 各自頂部也有 `EXPERIMENT_NAME` 需同步更新。
+
+### 實驗版本一覽
+
+| 實驗 | 模型 | YOLO1 Dataset | YOLO2 Dataset | 說明 |
+|------|------|--------------|--------------|------|
+| `smoke_test_v1_500SDG` | `07_Models/smoke_test_v1_500SDG/` | `04_Dataset_YOLO1/smoke_test_v1_500SDG/` | `05_Dataset_YOLO2/smoke_test_v1_500SDG/` | 500 合成，val/test 5% padding |
+| `smoke_test_v2_HN` | `07_Models/smoke_test_v2_HN/` | `04_Dataset_YOLO1/smoke_test_v2_HN/` | `05_Dataset_YOLO2/smoke_test_v2_HN/` | YOLO1 +22 HN 空背景；YOLO2 tight crop（無 padding） |
+
+### smoke_test_v2_HN 實驗目標
+
+**YOLO1：**
+1. 驗證 22 張 HN 空背景是否提升紙箱識別能力（降低 FP、提升 precision）
+2. 檢查 `09_predict_yolo1.py` 新的粗框/大字 overlay 視覺效果
+3. 回測 epoch=1 鎖死 best.pt 極端情形是否再次出現（注意：本次仍用預設 `patience=50`，三因素中 val⊂test 與 COCO pretrain 未排除 → 若仍鎖死屬預期，等正式 5000 張再改 patience 與 val/test 解耦）
+
+**YOLO2：**
+1. 取消 val/test padding 後是否更會抓瑕疵（減少 ROI 邊緣背景干擾）
+2. **不加 HN 空背景**：YOLO2 推論輸入永遠是 YOLO1 crop 後的紙箱 ROI，不會見到純背景場景 → HN 空背景對 YOLO2 無訓練意義
+
+### smoke_test_v2_HN Dataset 規格
+
+| Dataset | Split | 圖片 | Labels | 與 v1 差異 |
+|---------|-------|------|--------|-----------|
+| YOLO1 | train | **522** | 522 | **+22 HN empty_background**（空 label，全部進 train）|
+| YOLO1 | val | 40 | 40 | 同 v1 |
+| YOLO1 | test | 114 | 114 | 同 v1 |
+| YOLO2 | train | 196 | 146 | 同 v1（移除原先放錯的 22 HN）|
+| YOLO2 | val | 40 | 40 | **tight crop（無 padding）** |
+| YOLO2 | test | 114 | 114 | **tight crop（無 padding）** |
+
+> YOLO1 train 522 = 500 合成全圖 + 22 Hard Negative（真實空背景，空 label）
+> HN 比例 = 22/522 ≈ 4.2%，落在 Ultralytics 建議的 0~10% background 範圍內
+
+### 為什麼 HN 全部進 train、不分 val？
+
+根據 Ultralytics [Tips for Best Training Results](https://docs.ultralytics.com/yolov5/tutorials/tips_for_best_training_results/)：
+- **Train**：建議加入 0~10% background images（降 FP、提升 precision）
+- **Val**：官方未要求，且 val 加空圖會讓預測出任何框都計 FP，反而干擾 best.pt 挑選
+- 本 smoke test 僅 22 張 HN，量少不適合分割；正式 5000 張實驗時可蒐集更多空背景（例如 200+ 張）再分 train/val/test
+
+---
+
+## smoke_test_v2_HN 訓練結果小結（2026-04-18）
+
+### YOLO1 — 核心突破：Epoch-1 鎖死問題排除 ✅
+
+| 指標 | v1（smoke_test_v1_500SDG）| v2（smoke_test_v2_HN）| 變化 |
+|------|--------------------------|----------------------|------|
+| best.pt 對應 epoch | **1**（COCO pretrain 鎖死）| **30**（真實訓練結果）| ✅ 鎖死排除 |
+| best.pt fitness | 0.890（假高分）| 0.867（真實訓練分）| — |
+| best.pt mAP50 | 0.937 | **0.968** | ✅ +0.031 |
+| best.pt mAP50-95 | 0.885 | 0.855 | 略降（訓練 epoch 不同）|
+| 訓練停止 epoch | 51（epoch 1+50 patience）| **80**（epoch 30+50 patience）| ✅ +29 epoch |
+
+**根本原因**：22 張 HN 空背景稀釋了 COCO pretrain 在 epoch 1 的假性高分（fitness 0.890→0.855），使 epoch 30 的真實訓練分（0.867）得以超越 epoch 1，best.pt 不再被鎖死。
+
+**Confusion Matrix（val 集）：**
+- The_Box recall = **0.92**（7% FN 可接受）
+- background → The_Box FP = **0%**（HN 有效，空背景全部正確忽略）
+
+### YOLO2 — 進步有限但方向正確
+
+| 指標 | v1 | v2 | 變化 |
+|------|----|----|------|
+| Stain recall | 0% | **0%** | 不變（資料量問題）|
+| Puncture recall | 74% | **79%** | ✅ +5% |
+| background→Stain FP | **35%** | **0%** | ✅ tight crop 完全消除 |
+| background→Puncture FP | 65% | **64%** | 幾乎不變 |
+
+**Stain recall = 0% 的真正機制（由 predict 圖揭露）：**
+模型**有 fire Stain**（conf 0.84 / 0.61 / 0.80），但同一塊污漬被切成 3-4 個碎片框，每個框獨立 IoU < 0.5，全部計為 FP → confusion matrix 顯示 0% 並非「看不見」，而是「框得太碎無法過 IoU 門檻」。根本原因是合成 Stain 特徵與真實污漬差距（shader 不符），加上資料量不足。
+
+**⭐ 負樣本實驗結論（用戶評估：大成功）：**
+HN 空背景對 YOLO1 的 epoch-1 鎖死問題產生決定性改善；background→Stain FP 從 35% 降至 0% 是 tight crop 的直接貢獻。正式 5000 張訓練報告中將特別提及此實驗成果。
+
+### 已確認待改善項目（下一步行動依據）
+
+| 問題 | 根本原因 | 解法 |
+|------|---------|------|
+| Stain recall = 0% | 合成 shader 與真實污漬特徵差距；資料量 196 張（目標 3000）| Blender 調整 Stain shader → 5000 張正式算圖 |
+| Puncture background FP = 64% | 紙板紋理與破孔外觀相似；資料量不足 | 5000 張正式算圖（更多負樣本比例）|
+| YOLO2 低信心 FP 雜訊 | conf 閾值偏低（0.30）| 部署時提高 `CONF_YOLO2` 0.30 → 0.45 |
+| YOLO1 val 曲線震盪 | val 只有 40 張，真實 domain 敏感 | 正式訓練前 val/test 解耦，val 擴至 60-80 張 |
+
+---
+
+## 目前進度（截至 2026-04-18，Stain shader 調整完成）
 
 ### 流水線腳本
 
@@ -522,7 +704,7 @@ Patience=50 的意思是「連續 50 epoch 沒出現新 best fitness 就停」�
 | 02_blender_render.py | **✅ 完成（三 Pass，640×640）** |
 | 03_watchdog.py | **✅ 完成（含 config 驗證、UTF-8 fix）** |
 | 04_annotator_yolo1.py | **✅ 完成（無增強，備份至 images_ready/yolo1）** |
-| 05_cropper_yolo2.py | **✅ 完成（findNonZero 跨面修復 + Sim-to-Real 增強 + 備份）** |
+| 05_cropper_yolo2.py | **✅ 完成（findNonZero 跨面修復 + Sim-to-Real 增強 + 備份，padding 停用）** |
 | 06_build_dataset.py | **⚠️ 已部分取代**（val/test 實拍圖已由內嵌腳本直接寫入，原腳本邏輯保留備用）|
 | 07_augment_test.py | **✅ 完成（視覺測試工具，增強參數待 YOLO fine-tune 後微調）** |
 | 08_train.py | **✅ 完成（統一訓練腳本，--target yolo1\|yolo2）** |
@@ -559,29 +741,215 @@ Patience=50 的意思是「連續 50 epoch 沒出現新 best fitness 就停」�
 | Python venv + CUDA torch + ultralytics | **✅ 完成（2026-04-17，詳見「開發環境」章節）** |
 | YOLO1 訓練（500 張 smoke test） | **✅ 完成（51 epoch 早停，last.pt 109/114 檢出，詳見小結）** |
 | YOLO1 test 集推論（09_predict） | **✅ 完成（last.pt + 粗框/大字 demo overlay）** |
-| YOLO2 訓練（500 張 smoke test） | **⏳ 下一步** |
-| YOLO2 test 集推論（10_predict） | **⏳ 待 YOLO2 訓練完成** |
-| 增強參數微調（依 val mAP 回頭調整） | **⏳ 待 5000 張正式訓練** |
-| 飄浮模式 Dataset 實驗 | **⏳ 待 mAP 基準數字後評估** |
-| Val/Test 解耦（抽獨立 val 子集） | **⏳ 正式 5000 張訓練前必做** |
-| 即時雙段推論測試（11_realtime_demo.py）| **⏳ 待 YOLO2 權重就位** |
-| Blender 算圖（5000 張正式） | **⏳ 待 smoke test 全部驗證通過** |
+| YOLO2 訓練（500 張 smoke test） | **✅ 完成（詳見 YOLO2 小結；Puncture 74%，Stain 0%，Background FP 高）** |
+| YOLO2 test 集推論（10_predict） | **✅ 完成（目視評估：Puncture 合理，Stain 碎片化）** |
+| smoke_test_v2_HN Dataset 建置 | **✅ 完成（YOLO1 train 522 含 22 HN / YOLO2 train 196 純合成 / tight val/test）**|
+| smoke_test_v2_HN 訓練（YOLO1）| **✅ 完成（best.pt=epoch30，鎖死排除；mAP50=0.968）**|
+| smoke_test_v2_HN 訓練（YOLO2）| **✅ 完成（Puncture 79%↑，Stain 仍 0%，背景 Stain FP 消除）**|
+| smoke_test_v2_HN 推論（09+10 predict）| **✅ 完成（predict 圖已產出，目視評估完成）**|
+| **Blender Stain shader 調整** | **✅ 完成（2026-04-18，材質重調後 100 張視覺 QA 通過）**|
+| **100 張視覺 QA（新 shader + P1-P4 優化）** | **✅ 完成（Stain 有機形狀通過驗收，BBox 精準）**|
+| Blender 算圖（5000 張正式）| **⏳ 下一步** |
+| 04_annotator_yolo1.py 重跑（5000 張）| **⏳ 算圖完成後** |
+| 05_cropper_yolo2.py 重跑（5000 張）| **⏳ 算圖完成後** |
+| Val/Test 解耦（抽獨立 val 子集）| **⏳ 正式訓練前必做（從 test 114 張抽 20-30 張）** |
+| 正式訓練 YOLO1 + YOLO2（5000 張）| **⏳ 上述全部完成後** |
+| 增強參數微調（依 val mAP 回頭調整）| **⏳ 待 5000 張正式訓練** |
+| 即時雙段推論測試（11_realtime_demo.py）| **⏳ 正式訓練完成後** |
+| 飄浮模式 Dataset 實驗 | **⏳ 取得 5000 張 mAP 基準後評估** |
+| 所有實驗 predict test 圖疊圖對比 | **⏳ 正式訓練完成後（v1 / v2 / 正式版）** |
 
 ---
 
-## 當前 Dataset 實際數量（2026-04-17）
+## 當前 Dataset 實際數量（2026-04-18，smoke_test_v2_HN）
 
 | Dataset | Split | 圖片 | Labels | 備註 |
 |---------|-------|------|--------|------|
-| YOLO1 | train | 500 | 500 | 合成全圖，class 0 = Box |
+| YOLO1 | train | **522** | 522 | 500 合成全圖 + **22 HN 空背景**（class 0 = Box）|
 | YOLO1 | val | 40 | 40 | 20 clean + 20 defect（全 class 0）|
 | YOLO1 | test | 114 | 114 | 全部實拍（全 class 0）|
 | YOLO2 | train | 196 | 146 | 146 有瑕疵 / 50 clean（空 label，檔案不建立）|
-| YOLO2 | val | 40 | 40 | 20 clean 空 label + 20 defect ROI |
-| YOLO2 | test | 114 | 114 | 62 clean 空 label + 52 defect ROI |
+| YOLO2 | val | 40 | 40 | 20 clean 空 label + 20 defect ROI（**tight crop**）|
+| YOLO2 | test | 114 | 114 | 62 clean 空 label + 52 defect ROI（**tight crop**）|
 
 > **⚠️ YOLO2 train 196 張為 500 張 smoke test 結果，遠低於正式目標（3000 張）。**
 > 正式訓練前須先跑 5000 張算圖並重跑 05_cropper_yolo2.py。
+
+---
+
+## 下一步行動計劃（smoke_test_v2_HN 完成後）
+
+### Phase A：Blender Stain Shader 調整 ✅ 完成（2026-04-18）
+
+**成果**：Stain 現呈有機水漬/污漬形態，邊緣不規則，顏色自然。100 張視覺 QA 確認 BBox 精準，MORPH_CLOSE 7×7 成功連接跨面碎片。
+
+同步套用 pipeline 優化（P1-P4 + Non-Color），詳見「問題追蹤記錄」P006~P008。
+
+---
+
+### Phase B：5000 張正式算圖
+
+**觸發條件**：Blender Stain shader 調整完成並目視確認。
+
+**切換設定（三處）：**
+```python
+# 01_orchestrator.py
+TOTAL_IMAGES = 5000
+DISTRIBUTION = {"clean": 2000, "stain_only": 1000, "puncture_only": 1000, "both": 1000}
+
+# 03_watchdog.py
+TOTAL_TARGET = 5000
+
+# 05_cropper_yolo2.py
+CLASS_LIMIT = 1000
+```
+
+**執行指令：**
+```powershell
+cd D:\CardboardBox_detect\02_Scripts
+python 03_watchdog.py    # 自動啟動 Blender，斷點續傳，跑到 5000 張
+```
+
+**完成後依序執行：**
+```powershell
+python 04_annotator_yolo1.py    # 重新標注 YOLO1 train（5000 張全圖 BBox）
+python 05_cropper_yolo2.py      # 重新裁切 YOLO2 train ROI（目標 3000 張含增強）
+```
+
+---
+
+### Phase C：正式版 Dataset 整理與訓練
+
+1. **Val/Test 解耦**：從 test 114 張抽 20-30 張獨立為 val，確保 val ⊄ test
+2. **建立新實驗**（建議命名 `production_v1_5000`）：修改 `08_train.py` 三個常數
+3. **訓練參數調整**：
+   - `--patience 20`（防止 val 雜訊觸發早停）
+   - `save_period=10`（每 10 epoch 存 checkpoint，人工挑最佳）
+4. **訓練指令**：
+   ```powershell
+   python 08_train.py --target yolo1 --patience 20
+   python 08_train.py --target yolo2 --patience 20
+   ```
+5. **部署閾值**：`CONF_YOLO2` 從 0.30 提高至 0.45（過濾低信心 Puncture FP）
+
+---
+
+### 正式版研究結論計劃
+
+- 所有實驗（v1 / v2 / 正式版）的 test predict 圖疊圖對比，記錄 Stain / Puncture / FP 的迭代演進
+- **特別章節**：「Hard Negative 空背景對 YOLO1 epoch-1 鎖死問題的改善」— 記錄 HN 實驗的決定性效果
+- 最終 mAP 與即時 demo FPS 數據整合入論文/報告
+
+---
+
+## 問題追蹤記錄（Problems Log）
+
+> 此區記錄專案各階段遭遇的問題、根本原因與解法，**不因問題解決而刪除**。未來遇到新問題也持續追加。
+
+---
+
+### P001 — YOLO1 best.pt 被 epoch 1 鎖死
+**狀態**：✅ 已解決（smoke_test_v2_HN）
+
+**現象**：`best.pt` 推論 0/114 張偵測（max-conf 中位數 0.061），`last.pt` 卻能達到 109/114。
+
+**根本原因**：三個因素同時湊巧：
+1. YOLOv8n COCO pretrain 對「棕色方形物體」有強先驗（suitcase / backpack）
+2. val ⊂ test（40 張 val 完全是 test 114 張的子集），epoch 1 的 COCO 先驗就能對 val 打出高分
+3. LR warmup 在 epoch 1 學習率極低（0.0003），模型仍停在 COCO sweet spot
+
+**解法**：將 22 張 HN（空背景）加入 YOLO1 train，稀釋 epoch 1 的假性高分（fitness 0.890→0.855），讓 epoch 30 的真實訓練分得以超越，best.pt 不再鎖死。
+
+**殘留風險**：val ⊂ test 問題在 5000 張正式版前必須解耦（val/test 各自獨立）。
+
+---
+
+### P002 — YOLO2 Stain recall = 0%
+**狀態**：⏳ 部分解決（shader 已調整，需等 5000 張正式訓練驗證）
+
+**現象**：smoke_test v1+v2 的混淆矩陣顯示 Stain recall = 0%，所有 Stain GT 被預測為 background。但 predict 圖目視可見模型「有 fire Stain」（conf 0.61~0.84），只是同一塊污漬出現 3-4 個碎片框，各 IoU < 0.5，全部計為 FP。
+
+**根本原因**：
+1. 合成 Stain shader 與真實污漬外觀差距大（顏色、透明度、邊緣柔化不符）
+2. 訓練資料量嚴重不足（196 張，目標 3000 張）
+3. Stain mask 偵測不完整（threshold=8 + MORPH_CLOSE 5×5 未能完整連接跨面碎片）
+
+**解法**：
+- Blender Stain shader 重調（2026-04-18，用戶手動完成）
+- MORPH_CLOSE kernel Stain 5×5→7×7（改善碎片連接）
+- 等待 5000 張正式算圖（3000 張 ROI）驗證 recall 是否恢復
+
+---
+
+### P003 — YOLO2 Background FP 過高（Puncture 誤判）
+**狀態**：⏳ 部分改善（tight crop 消除 Stain BG FP，Puncture BG FP 仍 64%）
+
+**現象**：smoke_test v1 混淆矩陣：background→Stain FP=35%、background→Puncture FP=65%。
+
+**根本原因**：
+1. 加了 5% padding 的 ROI 包含紙箱邊緣、地面紋理等非瑕疵背景
+2. 紙板印刷文字紋理與 Puncture（深色小圓）外觀相似
+3. 負樣本不足（train 中只有 50 張 clean）
+
+**解法（v2）**：
+- 取消 padding（tight crop）→ background→Stain FP 從 35%→0%（完全消除）
+- background→Puncture FP 從 65%→64%（幾乎不變，紙板紋理相似問題持續）
+
+**待解**：Puncture BG FP 需更多 clean 負樣本（5000 張正式版中 clean 比例拉高）以及更多 Puncture 多樣性。
+
+---
+
+### P004 — Val 指標劇烈震盪
+**狀態**：⏳ 待正式訓練改善
+
+**現象**：YOLO1 val mAP50 在 0.32~0.94 間跳動，無法作為訓練監控依據。
+
+**根本原因**：val 集僅 40 張（20 clean + 20 defect），對真實 domain 敏感度高，單張偏差即影響整體指標。加上 val ⊂ test（非獨立驗證集）。
+
+**解法**：
+- 正式訓練前 val/test 解耦（從 test 114 張獨立抽出 20-30 張為 val）
+- 擴大 val 至 60-80 張
+- `--patience 20` 防止 val 雜訊造成早停
+
+---
+
+### P005 — results.csv 被 exist_ok=True 覆蓋消失
+**狀態**：✅ 已確認機制，接受此行為
+
+**現象**：`08_train.py` 的 `exist_ok=True` 覆蓋同名 run 時，Ultralytics 不重建 results.csv，導致 `07_Models/yolo2/` 無訓練曲線 CSV。
+
+**解法**：每次新實驗使用新的 `EXPERIMENT_NAME`，避免覆蓋舊 run。訓練中途不更改 EXPERIMENT_NAME。
+
+---
+
+### P006 — Puncture decal 載入時 colorspace 未設定
+**狀態**：✅ 已修復（2026-04-18）
+
+**現象**：`apply_dynamic_decal()` 只替換 TEX_IMAGE node 的 image，未設定 colorspace。新載入的 PNG 預設 sRGB，導致 Puncture 深色破口被 gamma curve 扭曲，破口偏灰。
+
+**修復**：在 `02_blender_render.py` 的 `apply_dynamic_decal()` 加入：
+```python
+if keyword == "puncture":
+    new_img.colorspace_settings.name = 'Non-Color'
+```
+
+---
+
+### P007 — bg_strength 多幀累乘 Bug
+**狀態**：✅ 已修復（2026-04-18）
+
+**現象**：P4 加入 `bg_strength` 倍率後，若 frame 結束時還原到「乘過倍率後的值」而非原始值，下一幀讀到污染後的 default_value，再次乘以新倍率，導致亮度逐幀累積偏移。
+
+**修復**：在 frame 開始時獨立存 `orig_main_bg_strength`，frame 結束時強制還原此原始值（不使用 PASS2 區段的 `orig_bg_strength` 殘值）。
+
+---
+
+### P008 — JPEG quality=72 在暗部產生假紋理
+**狀態**：✅ 已改善（2026-04-18）
+
+**現象**：JPEG 壓縮 quality=72 在暗色 ROI 中產生明顯色塊，這些色塊有時比 Stain 本身更顯眼，可能讓模型學到錯誤特徵（把 JPEG artifact 當 Stain）。
+
+**修復**：quality 72→82，保留 Sim-to-Real 壓縮效果同時減少暗部假紋理。
 
 ---
 

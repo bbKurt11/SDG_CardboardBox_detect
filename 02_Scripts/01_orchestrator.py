@@ -26,12 +26,12 @@ if hasattr(sys.stderr, 'reconfigure'):
 # ==========================================
 # 1. 常數設定
 # ==========================================
-TOTAL_IMAGES = 500             # TEST=500 / PRODUCTION=5000
-DISTRIBUTION = {               # TEST  / PRODUCTION
-    "clean":          250,     #  250  / 2000
-    "stain_only":     100,     #  100  / 1000
-    "puncture_only":  100,     #  100  / 1000
-    "both":            50,     #   50  / 1000
+TOTAL_IMAGES = 100             # VISUAL_QA=100 / TEST=500 / PRODUCTION=5000
+DISTRIBUTION = {               # VISUAL_QA / TEST  / PRODUCTION
+    "clean":          50,      #        50 /  250  / 2000
+    "stain_only":     20,      #        20 /  100  / 1000
+    "puncture_only":  20,      #        20 /  100  / 1000
+    "both":           10,      #        10 /   50  / 1000
 }
 
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
@@ -71,6 +71,7 @@ def generate_config(frame_id: str, category: str) -> dict:
         },
         "environment": {
             "hdri_rotation_z": random.uniform(0, 360),
+            "bg_strength":     random.uniform(0.8, 1.5),   # 世界光強度下限，避免過暗 HDRI
             "ground": {
                 "pbr_folder":    random.choice(GROUND_TYPES),
                 "uv_scale":      random.uniform(10.0, 15.0),
@@ -105,7 +106,7 @@ def generate_config(frame_id: str, category: str) -> dict:
                 "u":        random.uniform(-0.7, 0.7),
                 "v":        random.uniform(-0.7, 0.7),
                 "rotation": random.uniform(0, 360),
-                "scale":    random.uniform(0.2, 0.4),
+                "scale":    random.uniform(0.25, 0.4),   # 下限 0.25 → 避免 BBox 過小難偵測
                 "z_index":  i + 5,
             })
 

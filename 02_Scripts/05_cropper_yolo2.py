@@ -31,7 +31,7 @@ for d in [READY_DIR, YOLO2_IMG_DIR, YOLO2_LBL_DIR, QA_DIR]:
 QA_COLORS = {0: (255, 100, 0), 1: (0, 220, 255)}
 QA_NAMES  = {0: "Stain (cls0)", 1: "Puncture (cls1)"}
 
-CLASS_LIMIT = 50   # TEST=50 / PRODUCTION=1000
+CLASS_LIMIT = 20   # VISUAL_QA=20 / TEST=50 / PRODUCTION=1000
 class_counts = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
 
 PADDING_RATIO = 0.05
@@ -61,7 +61,7 @@ def augment_yolo2(img):
     # 柔焦
     img = cv2.GaussianBlur(img, (3, 3), 0)
     # JPEG 壓縮
-    _, enc = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 72])
+    _, enc = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 82])
     img = cv2.imdecode(enc, cv2.IMREAD_COLOR)
     # 輕量噪點
     noise = np.random.normal(0, 4, img.shape).astype(np.float32)
@@ -137,7 +137,9 @@ for json_path in glob.glob(os.path.join(JSON_DIR, "*.json")):
         bin_thresh = 8 if d_class_id == 0 else 25
         _, d_binary = cv2.threshold(d_mask, bin_thresh, 255, cv2.THRESH_BINARY)
 
-        kernel = np.ones((5, 5), np.uint8)
+        # Stain 用 7×7 連接跨面碎片；Puncture 用 5×5 保持邊緣精準
+        k_size = 7 if d_class_id == 0 else 5
+        kernel = np.ones((k_size, k_size), np.uint8)
         d_binary = cv2.morphologyEx(d_binary, cv2.MORPH_CLOSE, kernel)
 
         coords = cv2.findNonZero(d_binary)

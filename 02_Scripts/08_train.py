@@ -27,16 +27,22 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
+# ── 每次新實驗只改這三行 ─────────────────────────────────
+EXPERIMENT_NAME  = "smoke_test_v2_HN"   # 模型輸出資料夾
+YOLO1_DATA_EXP   = "smoke_test_v2_HN"   # YOLO1 使用的 dataset 版本
+YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 使用的 dataset 版本
+# ──────────────────────────────────────────────────────────
+
 CONFIGS = {
     "yolo1": {
-        "data"    : os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", "data.yaml"),
-        "project" : os.path.join(PROJECT_ROOT, "07_Models"),
+        "data"    : os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", YOLO1_DATA_EXP, "data.yaml"),
+        "project" : os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME),
         "name"    : "yolo1",
         "desc"    : "YOLO1 — Cardboard Box Detection (full frame, class 0: The_Box)",
     },
     "yolo2": {
-        "data"    : os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", "data.yaml"),
-        "project" : os.path.join(PROJECT_ROOT, "07_Models"),
+        "data"    : os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", YOLO2_DATA_EXP, "data.yaml"),
+        "project" : os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME),
         "name"    : "yolo2",
         "desc"    : "YOLO2 — Defect Detection (ROI crop, class 0: Stain, class 1: Puncture)",
     },
@@ -93,6 +99,9 @@ def main():
     print(f"  amp      : {args.amp}")
     print(f"  patience : {args.patience}")
     print(f"  device   : {args.device}")
+    print("=" * 60)
+
+    print(f"  experiment: {EXPERIMENT_NAME}")
     print("=" * 60)
 
     # Resume logic: point to last.pt in existing run

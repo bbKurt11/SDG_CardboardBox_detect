@@ -1,0 +1,9 @@
+# YOLO1 Dataset — smoke_test_v1_500SDG
+# Train: 500 synthetic | Val: 40 real | Test: 114 real
+path: D:/CardboardBox_detect/04_Dataset_YOLO1/smoke_test_v1_500SDG
+train: images/train
+val:   images/val
+test:  images/test
+nc: 1
+names:
+  - The_Box

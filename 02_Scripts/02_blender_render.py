@@ -121,6 +121,9 @@ def apply_dynamic_decal(obj_copy, obj_name):
         new_img = bpy.data.images.load(chosen)
     else:
         new_img = bpy.data.images[img_name]
+    # Puncture decal：強制 Non-Color（深色破口在 shader 計算時不受 sRGB gamma 扭曲）
+    if keyword == "puncture":
+        new_img.colorspace_settings.name = 'Non-Color'
     for node in mat.node_tree.nodes:
         if node.type == 'TEX_IMAGE':
             node.image = new_img
@@ -426,6 +429,13 @@ def run_pipeline():
             if ground_obj and "ground" in config["environment"]:
                 apply_dynamic_ground(ground_obj, config["environment"]["ground"])
 
+            # 世界光強度下限保障（避免全黑 HDRI 產生過暗場景）
+            world_bg_main = scene.world.node_tree.nodes.get("Background")
+            orig_main_bg_strength = world_bg_main.inputs[1].default_value if world_bg_main else 1.0
+            bg_strength_mult = config["environment"].get("bg_strength", 1.0)
+            if world_bg_main:
+                world_bg_main.inputs[1].default_value = orig_main_bg_strength * bg_strength_mult
+
             # ==========================================
             # PASS 1: 主圖 (彩色，含 Denoising)
             # ==========================================
@@ -439,7 +449,6 @@ def run_pipeline():
             # PASS 2 & 3 共用: 關世界背景光、藏地面
             # ==========================================
             world_bg = scene.world.node_tree.nodes.get("Background")
-            orig_bg_strength = world_bg.inputs[1].default_value if world_bg else 1.0
             if world_bg:
                 world_bg.inputs[1].default_value = 0.0
             if ground_obj:
@@ -503,7 +512,8 @@ def run_pipeline():
             # 清理本幀暫時物件
             # ==========================================
             if world_bg:
-                world_bg.inputs[1].default_value = orig_bg_strength
+                # 還原到 frame 開始前的真實原值（不是乘過 bg_strength 的值）
+                world_bg.inputs[1].default_value = orig_main_bg_strength
             if ground_obj:
                 ground_obj.hide_render = False
 

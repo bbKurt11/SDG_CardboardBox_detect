@@ -38,8 +38,9 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-DEFAULT_YOLO1 = os.path.join(PROJECT_ROOT, "07_Models", "yolo1", "weights", "best.pt")
-DEFAULT_YOLO2 = os.path.join(PROJECT_ROOT, "07_Models", "yolo2", "weights", "best.pt")
+EXPERIMENT_NAME = "smoke_test_v2_HN"   # 與 08_train.py 保持一致
+DEFAULT_YOLO1 = os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME, "yolo1", "weights", "last.pt")
+DEFAULT_YOLO2 = os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME, "yolo2", "weights", "best.pt")
 SNAPSHOT_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "predict_snapshots")
 
 COLOR_BOX      = (0,   220,  0)

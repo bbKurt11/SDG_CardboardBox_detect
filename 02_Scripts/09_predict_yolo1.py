@@ -7,7 +7,7 @@ photos) and writes annotated outputs to 06_Raw_Output/predict_yolo1/.
 Usage:
     python 09_predict_yolo1.py                    # defaults (YOLO1 test set)
     python 09_predict_yolo1.py --conf 0.25        # lower confidence threshold
-    python 09_predict_yolo1.py --weights ../07_Models/yolo1/weights/last.pt
+    python 09_predict_yolo1.py --weights ../07_Models/yolo1/weights/best.pt
 
 Overlay: Green = The Box (class 0)
 """
@@ -28,9 +28,10 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-DEFAULT_WEIGHTS = os.path.join(PROJECT_ROOT, "07_Models", "yolo1", "weights", "last.pt")
-TEST_DIR        = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", "images", "test")
-OUTPUT_DIR      = os.path.join(PROJECT_ROOT, "06_Raw_Output", "predict_yolo1")
+EXPERIMENT_NAME = "smoke_test_v2_HN"   # 與 08_train.py 保持一致
+DEFAULT_WEIGHTS = os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME, "yolo1", "weights", "best.pt")
+TEST_DIR        = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", EXPERIMENT_NAME, "images", "test")
+OUTPUT_DIR      = os.path.join(PROJECT_ROOT, "06_Raw_Output", "predict_yolo1", EXPERIMENT_NAME)
 
 COLOR_BOX      = (0, 255, 0)
 COLOR_LABEL_BG = (20, 20, 20)
@@ -43,7 +44,7 @@ FONT_THICKNESS = 2
 def parse_args():
     parser = argparse.ArgumentParser(description="YOLO1 prediction on test set")
     parser.add_argument("--weights", default=DEFAULT_WEIGHTS,
-                        help="Path to YOLO1 last.pt")
+                        help="Path to YOLO1 best.pt")
     parser.add_argument("--conf", type=float, default=CONF_DEFAULT,
                         help="Confidence threshold")
     parser.add_argument("--device", default="0",
