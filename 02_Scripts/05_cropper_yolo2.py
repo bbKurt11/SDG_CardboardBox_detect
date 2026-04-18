@@ -103,11 +103,16 @@ for json_path in glob.glob(os.path.join(JSON_DIR, "*.json")):
 
     bx, by, bw, bh = cv2.boundingRect(max(contours, key=cv2.contourArea))
 
-    pad_x, pad_y = int(bw * PADDING_RATIO), int(bh * PADDING_RATIO)
-    roi_x1 = max(0, bx - pad_x)
-    roi_y1 = max(0, by - pad_y)
-    roi_x2 = min(img_w, bx + bw + pad_x)
-    roi_y2 = min(img_h, by + bh + pad_y)
+    # --- Padding 擴框（備用，等 5000 張正式跑再依實拍效果決定是否啟用）---
+    # pad_x, pad_y = int(bw * PADDING_RATIO), int(bh * PADDING_RATIO)
+    # roi_x1 = max(0, bx - pad_x)
+    # roi_y1 = max(0, by - pad_y)
+    # roi_x2 = min(img_w, bx + bw + pad_x)
+    # roi_y2 = min(img_h, by + bh + pad_y)
+
+    # 目前 500 張測試：Box BBox 非常精準，不加 padding
+    roi_x1, roi_y1 = bx, by
+    roi_x2, roi_y2 = bx + bw, by + bh
 
     roi_width  = roi_x2 - roi_x1
     roi_height = roi_y2 - roi_y1

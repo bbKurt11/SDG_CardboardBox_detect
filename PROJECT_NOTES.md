@@ -67,8 +67,10 @@ CardboardBox_detect/
 │   ├── 06_build_dataset.py                 # (已部分取代) val/test 實拍圖現由內嵌腳本直接處理
 │   ├── 07_augment_test.py                  # 影像增強視覺測試工具（比較原圖/YOLO1/YOLO2 效果）
 │   ├── 08_train.py                         # 統一訓練腳本：--target yolo1|yolo2（RTX 4050 最佳化）
-│   ├── 09_predict.py                       # 雙段即時推論：Webcam/圖片，YOLO1→ROI crop→YOLO2
-│   ├── 10_qa_real_dataset.py               # 實拍 val/test 標注視覺化（人眼 QA）
+│   ├── 09_predict_yolo1.py                 # YOLO1 單段推論：跑 04_Dataset_YOLO1/images/test/ → predict_yolo1/
+│   ├── 10_predict_yolo2.py                 # YOLO2 單段推論：跑 05_Dataset_YOLO2/images/test/（已 crop）→ predict_yolo2/
+│   ├── 11_realtime_demo.py                 # Webcam 雙段即時：YOLO1→ROI crop→YOLO2（S 截圖到 predict_snapshots/）
+│   ├── 12_qa_real_dataset.py               # 實拍 val/test 標注視覺化（人眼 QA）
 │   ├── scene_spec.md                       # 00_scene_health_check 輸出的場景規格文件
 │   ├── scene_spec.json                     # 同上，JSON 格式
 │   │
@@ -108,8 +110,8 @@ CardboardBox_detect/
 │   └── qa_visualization/
 │       ├── yolo1/                          # 04_annotator 輸出：合成訓練圖，綠框標紙箱
 │       ├── yolo2/                          # 05_cropper 輸出：合成 ROI，藍框 Stain / 黃框 Puncture
-│       ├── yolo1_real/val/ + test/         # 10_qa_real_dataset.py：實拍 YOLO1 val/test 標注 QA
-│       └── yolo2_real/val/ + test/         # 10_qa_real_dataset.py：實拍 YOLO2 val/test 標注 QA
+│       ├── yolo1_real/val/ + test/         # 12_qa_real_dataset.py：實拍 YOLO1 val/test 標注 QA
+│       └── yolo2_real/val/ + test/         # 12_qa_real_dataset.py：實拍 YOLO2 val/test 標注 QA
 │
 └── 07_Models/                              # 訓練完成的模型權重（待建立）
     ├── yolo1/
@@ -274,9 +276,11 @@ TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
 | Clean 圖出現在 QA 資料夾 | 無標框圖直接跳過 QA 存檔 |
 
 ```python
-PADDING_RATIO = 0.05   # 維持
+PADDING_RATIO = 0.05   # 目前 500 張 smoke test 階段「已註解停用」，程式直接 bx/by/bw/bh 裁切
 CLASS_LIMIT   = 50     # TEST=50 / PRODUCTION=1000
 ```
+
+> **2026-04-17 更新**：500 張 smoke test 時目視檢查 Box BBox 非常精準，padding 暫時停用（原 `roi_x1/y1/x2/y2` 計算已在程式中以註解保留）。等 5000 張正式跑、依實拍效果決定是否重新啟用。
 
 資料流：
 ```
@@ -346,29 +350,65 @@ python 08_train.py --target yolo1 --resume              # 斷點續訓
 
 ---
 
-### 09_predict.py
+### 09_predict_yolo1.py
 
-雙段即時推論，鏡像 05_cropper_yolo2.py 的 5% padding ROI crop 邏輯。
+YOLO1 單段推論，固定跑 `04_Dataset_YOLO1/images/test/`（全幀實拍圖）。
+用於驗證 YOLO1 模型對實拍紙箱的偵測能力，不執行 YOLO2。
 
 ```bash
-python 09_predict.py                        # Webcam 即時（Q/ESC 退出，S 截圖）
-python 09_predict.py --source path/img.jpg  # 單張圖片
-python 09_predict.py --source path/folder/  # 資料夾批次
-python 09_predict.py --no-yolo2             # 只看 YOLO1 紙箱偵測
+python 09_predict_yolo1.py                 # 預設 last.pt + conf 0.35
+python 09_predict_yolo1.py --conf 0.25     # 降低信心門檻
+python 09_predict_yolo1.py --weights ../07_Models/yolo1/weights/best.pt
 ```
 
-Overlay 顏色：綠 = The Box（YOLO1）、藍 = Stain（YOLO2）、黃 = Puncture（YOLO2）
+Overlay：綠框 = The Box (class 0)，粗框 `BOX_THICKNESS=4`，字體 `FONT_SCALE=0.9 / FONT_THICKNESS=2`（2026-04-17 加粗加大，提升 demo 可讀性）。
+輸出到 `06_Raw_Output/predict_yolo1/pred_<stem>.jpg`。
+
+> **⚠️ 預設權重改為 `last.pt`** — 500 張 smoke test 證實 `best.pt` 被 Ultralytics fitness 機制鎖死在 epoch 1（詳見下方「500 張 Smoke Test 研究小結」）。
 
 ---
 
-### 10_qa_real_dataset.py
+### 10_predict_yolo2.py
+
+YOLO2 單段推論，固定跑 `05_Dataset_YOLO2/images/test/`（**已是 ROI crop**）。
+用於驗證 YOLO2 模型對瑕疵的偵測能力，不執行 YOLO1、不做 crop。
+
+```bash
+python 10_predict_yolo2.py                 # 預設 best.pt + conf 0.30
+python 10_predict_yolo2.py --conf 0.20     # 降低信心門檻
+python 10_predict_yolo2.py --weights ../07_Models/yolo2/weights/last.pt
+```
+
+Overlay：藍框 = Stain (0) / 黃框 = Puncture (1)
+輸出到 `06_Raw_Output/predict_yolo2/pred_<stem>.jpg`。
+
+---
+
+### 11_realtime_demo.py
+
+Webcam 雙段即時推論，鏡像 05_cropper_yolo2.py 的 5% padding ROI crop 邏輯。
+這是部署場景的最終 demo 腳本。
+
+```bash
+python 11_realtime_demo.py                 # Webcam 0 即時（Q/ESC 退出，S 截圖）
+python 11_realtime_demo.py --source 1      # 指定 Webcam index
+python 11_realtime_demo.py --no-yolo2      # 只看 YOLO1 紙箱偵測
+python 11_realtime_demo.py --save-all      # 每幀都存檔
+```
+
+Overlay：綠 = The Box / 藍 = Stain / 黃 = Puncture
+S 截圖存到 `06_Raw_Output/predict_snapshots/snap_<timestamp>.jpg`。
+
+---
+
+### 12_qa_real_dataset.py
 
 為 `04_Dataset_YOLO1` 和 `05_Dataset_YOLO2` 的 val/test 實拍圖生成標注視覺化。
 
 ```bash
-python 10_qa_real_dataset.py               # 全部（YOLO1+2, val+test）
-python 10_qa_real_dataset.py --yolo 2      # 只看 YOLO2
-python 10_qa_real_dataset.py --split val   # 只看 val
+python 12_qa_real_dataset.py               # 全部（YOLO1+2, val+test）
+python 12_qa_real_dataset.py --yolo 2      # 只看 YOLO2
+python 12_qa_real_dataset.py --split val   # 只看 val
 ```
 
 輸出到 `06_Raw_Output/qa_visualization/yolo1_real/` 和 `yolo2_real/`。
@@ -412,7 +452,66 @@ python 10_qa_real_dataset.py --split val   # 只看 val
 
 ---
 
-## 目前進度（截至 2026-04-15）
+## 500 張 Smoke Test 研究小結（2026-04-17）
+
+### 訓練結果
+
+- 指令：`python 08_train.py --target yolo1`（預設 yolov8n.pt, batch=32, epochs=300, patience=50）
+- 實際跑：**51 epoch 觸發早停**，train loss 仍在穩定下降（box 0.51→0.31，cls 1.96→0.26）
+- Test 集推論（114 張實拍）：
+  - `best.pt`：**0 / 114** 檢出，max-conf 中位數 0.061（最高 0.176）— 模型沒 fire
+  - `last.pt`：**109 / 114** 檢出，max-conf 中位數 0.927、平均 0.852 — 效果優異
+
+### 根本原因：`best.pt` 被 epoch 1 鎖死
+
+Ultralytics 以 `fitness = 0.1×mAP50 + 0.9×mAP50-95` 選 best.pt。results.csv 顯示：
+
+| epoch | mAP50 | mAP50-95 | fitness |
+|-------|-------|----------|---------|
+| **1** | 0.937 | **0.885** | **0.890** ← 全程最高 |
+| 17 | 0.942 | 0.845 | 0.855 |
+| 49 | 0.920 | 0.852 | 0.859 |
+
+沒有任何後續 epoch 贏過 epoch 1，所以 `best.pt` 實質上是「幾乎沒訓練過的 COCO pretrained」，對真實紙箱完全不 fire。
+
+### 為什麼 epoch 1 會異常高？
+
+三因素**同時湊巧**：
+
+1. **COCO pretrained bias**：yolov8n.pt 對「棕色方形物體」本來就有強響應（COCO 的 suitcase / backpack 類別）
+2. **val ⊂ test（40 張 100% 重疊）**：val 不是獨立驗證，只是 test 最容易的 40 張子集；COCO generic object prior 就能框出
+3. **LR warmup**：epoch 1 lr=0.0003 很低，模型還停在 COCO sweet spot；後續 lr→0.0019 才開始真正擬合合成 domain
+
+### 為什麼 51 epoch 就早停？
+
+Patience=50 的意思是「連續 50 epoch 沒出現新 best fitness 就停」。因 best fitness 在 epoch 1 封頂，**epoch 1+50 = 51 自動觸發早停**。模型根本沒機會跑完 300 epoch，train loss 顯示還有進步空間 — **不是「適應很快」，是被 epoch 1 的幽靈分數綁架**。
+
+### 其他觀察
+
+- **Val 曲線劇烈震盪**（mAP50 在 0.32 ~ 0.94 間跳動）：40 張 val 太小 + 真實 domain 敏感度高，導致訓練監控雜訊極大
+- **YOLO1 無增強**：這次還不是主因（last.pt 已能工作），但正式 5000 張時仍建議加 mosaic/HSV 以擴展泛化
+- **Test 109/114 的 5 張失敗**：值得逐張檢查（特定姿態？極端光照？）
+
+### 給正式 5000 張訓練的校正清單
+
+1. **Val 與 Test 必須解耦**：從 test 114 張抽 20-30 張獨立為 val，移出 test
+2. **Val 擴大至 60-80 張** 以降低指標雜訊
+3. **部署權重一律用 `last.pt`**；或改用 `save_period=10` 每 10 epoch 存 checkpoint 人工挑
+4. **關掉或調低 patience**（`--patience 0` 或 `20`）避免被 epoch 1 封印
+5. **考慮 `freeze=10` + `warmup_epochs=3`** 壓制 epoch 1 假性高分
+6. **YOLO1 加回 Ultralytics 預設增強**（mosaic/HSV 等），合成 → 真實 domain 差距變大時有用
+
+### 已套用的程式碼變更
+
+| 檔案 | 變更 | 理由 |
+|------|------|------|
+| `09_predict_yolo1.py` | `DEFAULT_WEIGHTS` best.pt → last.pt | best.pt 不可用 |
+| `09_predict_yolo1.py` | 粗框 4px、字體 0.9/2，加 `The Box` 前綴 | demo 標示太細太淡 |
+| `05_cropper_yolo2.py` | 5% padding 註解停用（保留備用） | 目視 BBox 精準，padding 暫不需要 |
+
+---
+
+## 目前進度（截至 2026-04-17）
 
 ### 流水線腳本
 
@@ -427,8 +526,10 @@ python 10_qa_real_dataset.py --split val   # 只看 val
 | 06_build_dataset.py | **⚠️ 已部分取代**（val/test 實拍圖已由內嵌腳本直接寫入，原腳本邏輯保留備用）|
 | 07_augment_test.py | **✅ 完成（視覺測試工具，增強參數待 YOLO fine-tune 後微調）** |
 | 08_train.py | **✅ 完成（統一訓練腳本，--target yolo1\|yolo2）** |
-| 09_predict.py | **✅ 完成（雙段即時推論，Webcam / 圖片 / 資料夾）** |
-| 10_qa_real_dataset.py | **✅ 完成（實拍 val/test QA 視覺化）** |
+| 09_predict_yolo1.py | **✅ 完成（YOLO1 單段推論 → predict_yolo1/）** |
+| 10_predict_yolo2.py | **✅ 完成（YOLO2 單段推論 → predict_yolo2/）** |
+| 11_realtime_demo.py | **✅ 完成（Webcam 雙段即時 demo）** |
+| 12_qa_real_dataset.py | **✅ 完成（實拍 val/test QA 視覺化）** |
 
 ### 渲染 & 資料生成
 
@@ -455,27 +556,31 @@ python 10_qa_real_dataset.py --split val   # 只看 val
 
 | 步驟 | 狀態 |
 |------|------|
-| YOLO1 訓練 | **⏳ 下一步（`python 08_train.py --target yolo1`）** |
-| YOLO2 訓練 | **⏳ 待 YOLO1 smoke test 通過後執行** |
-| 增強參數微調（依 val mAP 回頭調整）| **⏳ 待訓練結果** |
+| Python venv + CUDA torch + ultralytics | **✅ 完成（2026-04-17，詳見「開發環境」章節）** |
+| YOLO1 訓練（500 張 smoke test） | **✅ 完成（51 epoch 早停，last.pt 109/114 檢出，詳見小結）** |
+| YOLO1 test 集推論（09_predict） | **✅ 完成（last.pt + 粗框/大字 demo overlay）** |
+| YOLO2 訓練（500 張 smoke test） | **⏳ 下一步** |
+| YOLO2 test 集推論（10_predict） | **⏳ 待 YOLO2 訓練完成** |
+| 增強參數微調（依 val mAP 回頭調整） | **⏳ 待 5000 張正式訓練** |
 | 飄浮模式 Dataset 實驗 | **⏳ 待 mAP 基準數字後評估** |
-| 即時雙段推論測試（09_predict.py）| **⏳ 待模型權重就位** |
-| Blender 算圖（5000 張正式）| **⏳ 待 smoke test 通過** |
+| Val/Test 解耦（抽獨立 val 子集） | **⏳ 正式 5000 張訓練前必做** |
+| 即時雙段推論測試（11_realtime_demo.py）| **⏳ 待 YOLO2 權重就位** |
+| Blender 算圖（5000 張正式） | **⏳ 待 smoke test 全部驗證通過** |
 
 ---
 
-## 當前 Dataset 實際數量（2026-04-15）
+## 當前 Dataset 實際數量（2026-04-17）
 
 | Dataset | Split | 圖片 | Labels | 備註 |
 |---------|-------|------|--------|------|
-| YOLO1 | train | 501 | 501 | 合成全圖，class 0 = Box |
+| YOLO1 | train | 500 | 500 | 合成全圖，class 0 = Box |
 | YOLO1 | val | 40 | 40 | 20 clean + 20 defect（全 class 0）|
 | YOLO1 | test | 114 | 114 | 全部實拍（全 class 0）|
-| YOLO2 | train | 197 | 197 | 147 有瑕疵 / 50 clean（空 label）|
+| YOLO2 | train | 196 | 146 | 146 有瑕疵 / 50 clean（空 label，檔案不建立）|
 | YOLO2 | val | 40 | 40 | 20 clean 空 label + 20 defect ROI |
 | YOLO2 | test | 114 | 114 | 62 clean 空 label + 52 defect ROI |
 
-> **⚠️ YOLO2 train 197 張為 500 張 smoke test 結果，遠低於正式目標（3000 張）。**
+> **⚠️ YOLO2 train 196 張為 500 張 smoke test 結果，遠低於正式目標（3000 張）。**
 > 正式訓練前須先跑 5000 張算圖並重跑 05_cropper_yolo2.py。
 
 ---
@@ -607,10 +712,62 @@ else:
 
 | 項目 | 規格 | 可行性 |
 |------|------|--------|
-| GPU | NVIDIA RTX 4050（6GB VRAM）| — |
+| GPU | NVIDIA RTX 4050 Laptop GPU（6.44GB VRAM）| — |
 | YOLOv8n 訓練 | batch=32, 640px, amp=True → ~3.5GB | ✅ 可提升至 batch=32 |
 | Blender Cycles 算圖 | 640×640，128 samples，OptiX | ✅ GPU 加速後可行 |
 | 即時雙段 YOLO 推論 | <1.5GB VRAM | ✅ 輕鬆 |
+
+---
+
+## 開發環境（已驗證 2026-04-17）
+
+> **正式 venv 位於 `d:\CardboardBox_detect\venv\`（`pyvenv.cfg` 指向 Python 3.11.9）。**
+> 所有訓練/推論指令都必須在此 venv 內執行，不要用 conda `nv` 或系統 Python。
+
+### 啟動方式（PowerShell）
+
+```powershell
+cd D:\CardboardBox_detect
+.\venv\Scripts\Activate.ps1
+# prompt 應變成：(venv) PS D:\CardboardBox_detect>
+where.exe python    # 驗證：應顯示 D:\CardboardBox_detect\venv\Scripts\python.exe
+```
+
+### 已驗證套件版本
+
+| 套件 | 版本 | 備註 |
+|------|------|------|
+| Python | 3.11.9 | venv 基底 |
+| torch | 2.5.1+cu121 | **GPU 版** |
+| torchvision | 0.20.1+cu121 | |
+| CUDA | 12.1 | `torch.cuda.is_available() == True` |
+| GPU 偵測 | NVIDIA GeForce RTX 4050 Laptop GPU（6.44 GB VRAM） | ✅ |
+| ultralytics | 8.4.38 | YOLOv8 訓練主框架 |
+| opencv-python | 4.13.0.92 | 02_Scripts 內標註/裁切使用 |
+| numpy | 2.4.3 | |
+| pillow | 12.1.1 | |
+| matplotlib | 3.10.8 | 訓練圖表 |
+| scipy | 1.17.1 | ultralytics 相依 |
+| PyYAML | 6.0.3 | data.yaml 讀取 |
+
+### CUDA 快速自測指令
+
+```powershell
+.\venv\Scripts\python.exe -c "import torch; print('cuda:', torch.cuda.is_available(), '|', torch.cuda.get_device_name(0) if torch.cuda.is_available() else '-')"
+```
+預期輸出：`cuda: True | NVIDIA GeForce RTX 4050 Laptop GPU`
+
+### 如何重建 venv（災難恢復）
+
+若 venv 損毀或要換機，完整重建指令：
+
+```powershell
+cd D:\CardboardBox_detect
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+pip install ultralytics
+```
 
 ---
 
@@ -664,9 +821,9 @@ else:
 ║               └──────────────┬────────────────────┘                             ║
 ║                              ▼                                                   ║
 ║  ┌─────────────────────────────────────────────────────────────────────────┐    ║
-║  │  PHASE 4 ── Dataset 整合（06_build_dataset.py ─ 待開發）                │    ║
-║  │  加入 real_refs/0408/ 真實圖 → val / test split                         │    ║
-║  │  對齊 YOLO1 / YOLO2 資料夾結構與 data.yaml                              │    ║
+║  │  PHASE 4 ── Dataset 整合（06_build_dataset.py ─ 已取代）                │    ║
+║  │  real_refs/0408/ 實拍圖已由內嵌腳本直接寫入 YOLO1/2 val/test           │    ║
+║  │  12_qa_real_dataset.py 產生人眼 QA 視覺化                              │    ║
 ║  └──────────────────────────────┬──────────────────────────────────────────┘    ║
 ║                                 │                                                ║
 ║                    ┌────────────┴────────────┐                                  ║
@@ -682,8 +839,15 @@ else:
 ║               └──────────────┬────────────────────┘                             ║
 ║                              ▼                                                   ║
 ║  ┌─────────────────────────────────────────────────────────────────────────┐    ║
-║  │  PHASE 6 ── 即時雙段推論（即時推論腳本 ─ 待開發）                       │    ║
+║  │  PHASE 6a ── Test 集單段驗證                                            │    ║
+║  │  09_predict_yolo1.py  →  04_Dataset_YOLO1/test → predict_yolo1/         │    ║
+║  │  10_predict_yolo2.py  →  05_Dataset_YOLO2/test → predict_yolo2/         │    ║
+║  └──────────────────────────────┬──────────────────────────────────────────┘    ║
+║                                 ▼                                                ║
+║  ┌─────────────────────────────────────────────────────────────────────────┐    ║
+║  │  PHASE 6b ── 即時雙段 Demo（11_realtime_demo.py）                       │    ║
 ║  │  Webcam → YOLO1 偵測紙箱 → Crop ROI → YOLO2 偵測瑕疵 → 疊框輸出       │    ║
+║  │  S 鍵截圖到 predict_snapshots/                                          │    ║
 ║  └─────────────────────────────────────────────────────────────────────────┘    ║
 ║                                                                                  ║
 ╚══════════════════════════════════════════════════════════════════════════════════╝
@@ -780,7 +944,7 @@ else:
               └── both          50 / 1000
                       │                                    │
                       └──────────────┬─────────────────────┘
-                                     │  06_build_dataset.py (待開發)
+                                     │  06_build_dataset.py (已取代，實拍資料由內嵌腳本直寫)
                                      │
               ┌──────────────────────┼──────────────────────┐
               │                      │                      │
@@ -879,8 +1043,13 @@ else:
                                qa_visualization/yolo1/              07_Models/
                                                                     yolo1/best.pt
                      05_cropper_yolo2.py ◄── images/ + masks/      yolo2/best.pt
-                          │
-                          └──► images_ready/yolo2/
-                               05_Dataset_YOLO2/
-                               qa_visualization/yolo2/
+                          │                                              │
+                          └──► images_ready/yolo2/                       │
+                               05_Dataset_YOLO2/                         │
+                               qa_visualization/yolo2/                   │
+                                                                         ▼
+                     09_predict_yolo1.py ──► predict_yolo1/ ◄── yolo1/best.pt
+                     10_predict_yolo2.py ──► predict_yolo2/ ◄── yolo2/best.pt
+                     11_realtime_demo.py ──► predict_snapshots/ ◄── yolo1+yolo2
+                     12_qa_real_dataset.py ─► qa_visualization/yolo{1,2}_real/
 ```

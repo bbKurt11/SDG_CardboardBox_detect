@@ -4,7 +4,7 @@
 # Notes  : Training set is 100% synthetic; val/test include real photos.
 #          This yaml is placed at the dataset root so path: . resolves correctly.
 
-path: .          # relative to this yaml file → 04_Dataset_YOLO1/
+path: D:/CardboardBox_detect/04_Dataset_YOLO1     # absolute dataset root
 train: images/train
 val:   images/val
 test:  images/test

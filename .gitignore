@@ -43,6 +43,19 @@ __pycache__/
 
 # --- YOLO 訓練結果 ---
 runs/
+07_Models/
+
+# --- YOLO pretrained weights / cache (可由 ultralytics 自動下載) ---
+*.pt
+*.cache
+
+# --- Predict 輸出 (Generated，可重跑產生) ---
+06_Raw_Output/predict_yolo1/
+06_Raw_Output/predict_yolo2/
+06_Raw_Output/predict_snapshots/
+
+# --- Pipeline 執行 log ---
+pipeline_log.txt
 
 # --- 生成物 (可重新產生，不入版控) ---
 02_Scripts/scene_spec.json

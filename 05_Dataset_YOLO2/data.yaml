@@ -5,7 +5,7 @@
 #          val/test include real cropped photos.
 #          ROI crop uses 5% padding — must mirror 05_cropper_yolo2.py logic.
 
-path: .          # relative to this yaml file → 05_Dataset_YOLO2/
+path: D:/CardboardBox_detect/05_Dataset_YOLO2     # absolute dataset root
 train: images/train
 val:   images/val
 test:  images/test
