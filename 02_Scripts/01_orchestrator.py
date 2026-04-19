@@ -27,10 +27,10 @@ if hasattr(sys.stderr, 'reconfigure'):
 # 1. 常數設定
 # ==========================================
 DISTRIBUTION = {               # VISUAL_QA / TEST  / PRODUCTION
-    "clean":          50,      #        50 /  250  / 2000
-    "stain_only":     20,      #        20 /  100  / 1000
-    "puncture_only":  20,      #        20 /  100  / 1000
-    "both":           10,      #        10 /   50  / 1000
+    "clean":        2000,      #        50 /  250  / 2000
+    "stain_only":   1000,      #        20 /  100  / 1000
+    "puncture_only":1000,      #        20 /  100  / 1000
+    "both":         1000,      #        10 /   50  / 1000
 }
 
 # defect 類別的算圖安全緩衝倍率，補償 mask 面積過濾造成的損失

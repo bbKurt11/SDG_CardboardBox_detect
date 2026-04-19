@@ -1,0 +1,77 @@
+{
+    "frame_id": "train_0496",
+    "category": "both",
+    "box": {
+        "location_xy": [
+            -0.3893556643588991,
+            0.40086786628131477
+        ],
+        "rotation_z": 4.468796809734142
+    },
+    "camera": {
+        "radius": 1.7323048969642394,
+        "azimuth": 176.61651203077892,
+        "elevation": 40.58234755322322,
+        "target_jitter": [
+            -0.002935016829876385,
+            -0.0007427966405134032,
+            -0.001794817387462136
+        ]
+    },
+    "environment": {
+        "hdri_rotation_z": 72.63716590132292,
+        "ground": {
+            "pbr_folder": "Ground_018",
+            "uv_scale": 14.753237694258557,
+            "uv_rotation_z": 249.16559406764
+        }
+    },
+    "objects": [
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                0.7864312052098726,
+                4.090883472387891,
+                1.5334352133253084
+            ],
+            "scale": 0.691513153183529,
+            "z_index": 1
+        },
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                3.7832901623765136,
+                1.1439372270335468,
+                3.4167010140698255
+            ],
+            "scale": 0.6671683527760225,
+            "z_index": 2
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "BACK",
+            "u": 0.23884199229470437,
+            "v": -0.4269758085667276,
+            "rotation": 307.1177703320593,
+            "scale": 0.2065469952192223,
+            "z_index": 5
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "FRONT",
+            "u": -0.6193038325157595,
+            "v": 0.5689550971277171,
+            "rotation": 357.7758655367931,
+            "scale": 0.33797805983834817,
+            "z_index": 6
+        }
+    ]
+}

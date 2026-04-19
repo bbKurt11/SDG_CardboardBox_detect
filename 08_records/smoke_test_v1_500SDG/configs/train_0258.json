@@ -1,0 +1,67 @@
+{
+    "frame_id": "train_0258",
+    "category": "stain_only",
+    "box": {
+        "location_xy": [
+            -0.4324730632303848,
+            -0.337451349591506
+        ],
+        "rotation_z": 0.3723118845630999
+    },
+    "camera": {
+        "radius": 1.3610224576514196,
+        "azimuth": 245.3842323004022,
+        "elevation": 59.240849565816475,
+        "target_jitter": [
+            0.0030444984852144585,
+            0.009889932266542188,
+            -0.0021529878338399783
+        ]
+    },
+    "environment": {
+        "hdri_rotation_z": 167.89154057585014,
+        "ground": {
+            "pbr_folder": "Ground_005",
+            "uv_scale": 10.288963409875397,
+            "uv_rotation_z": 260.2378549040379
+        }
+    },
+    "objects": [
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                1.1940522492182126,
+                4.263516038364166,
+                3.5768141832552813
+            ],
+            "scale": 0.7074735599000568,
+            "z_index": 1
+        },
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                1.4368178388527955,
+                4.726547932255359,
+                1.799710119796817
+            ],
+            "scale": 0.6803217076064062,
+            "z_index": 2
+        },
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                1.2771267224061729,
+                0.44776020489105867,
+                4.626737704777622
+            ],
+            "scale": 0.7880796182664391,
+            "z_index": 3
+        }
+    ]
+}

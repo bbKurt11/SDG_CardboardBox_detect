@@ -33,7 +33,7 @@ RENDER_SCRIPT  = os.path.join(PROJECT_ROOT, "02_Scripts", "02_blender_render.py"
 CONFIG_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
 OUTPUT_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
 
-TOTAL_TARGET    = 100   # VISUAL_QA=100 / TEST=500 / PRODUCTION=5000
+TOTAL_TARGET    = 5900  # VISUAL_QA=100 / TEST=500 / PRODUCTION=5900（clean 2000 + defect 3000×1.30=3900）
 TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
 
 

@@ -1,0 +1,89 @@
+{
+    "frame_id": "train_0469",
+    "category": "both",
+    "box": {
+        "location_xy": [
+            0.2072964732100332,
+            0.04951076168970536
+        ],
+        "rotation_z": 2.2364184180981708
+    },
+    "camera": {
+        "radius": 1.944612048832457,
+        "azimuth": 276.3178415770768,
+        "elevation": 39.4892547807256,
+        "target_jitter": [
+            0.01735108228499679,
+            0.011965237815010233,
+            0.0057279238777530085
+        ]
+    },
+    "environment": {
+        "hdri_rotation_z": 348.15945421204196,
+        "ground": {
+            "pbr_folder": "Ground_007",
+            "uv_scale": 14.759800151709545,
+            "uv_rotation_z": 203.96779374670123
+        }
+    },
+    "objects": [
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                1.8149185581710456,
+                4.7105929702436935,
+                3.944812830422963
+            ],
+            "scale": 0.707160620066597,
+            "z_index": 1
+        },
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                5.544543766831067,
+                2.1924085630041588,
+                3.3140603527161594
+            ],
+            "scale": 0.6971623709647682,
+            "z_index": 2
+        },
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                4.835796976640902,
+                3.1698132363330833,
+                0.5546748558614918
+            ],
+            "scale": 0.5554731782485952,
+            "z_index": 3
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "BOTTOM",
+            "u": -0.4934028937235563,
+            "v": -0.280249029030857,
+            "rotation": 292.6026365343001,
+            "scale": 0.28786392560241203,
+            "z_index": 5
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "BOTTOM",
+            "u": 0.6573870132533612,
+            "v": -0.13581994115413265,
+            "rotation": 223.0464628414487,
+            "scale": 0.20323633638412267,
+            "z_index": 6
+        }
+    ]
+}

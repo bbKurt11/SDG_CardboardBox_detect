@@ -1,0 +1,77 @@
+{
+    "frame_id": "train_0485",
+    "category": "both",
+    "box": {
+        "location_xy": [
+            -0.2421268480086487,
+            -0.1005294530326214
+        ],
+        "rotation_z": 5.963095035518549
+    },
+    "camera": {
+        "radius": 2.336387130222623,
+        "azimuth": 168.39467268055517,
+        "elevation": 54.96954924413953,
+        "target_jitter": [
+            0.004720903220335269,
+            -0.012613604908698072,
+            0.014476234950554768
+        ]
+    },
+    "environment": {
+        "hdri_rotation_z": 335.5815019385009,
+        "ground": {
+            "pbr_folder": "Ground_015",
+            "uv_scale": 12.571716692406333,
+            "uv_rotation_z": 358.8358006047081
+        }
+    },
+    "objects": [
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                4.595173651541497,
+                4.70012519507357,
+                2.1766294161151802
+            ],
+            "scale": 0.6342919134670093,
+            "z_index": 1
+        },
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                1.8745052275539298,
+                0.23713204412963124,
+                5.851762140092086
+            ],
+            "scale": 0.6599959864074731,
+            "z_index": 2
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "FRONT",
+            "u": -0.3568953244770881,
+            "v": -0.34067850383762854,
+            "rotation": 117.40495603750767,
+            "scale": 0.28986276484384993,
+            "z_index": 5
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "RIGHT",
+            "u": -0.17476377774117835,
+            "v": -0.5369558435094087,
+            "rotation": 134.88007227706652,
+            "scale": 0.20065731713850501,
+            "z_index": 6
+        }
+    ]
+}

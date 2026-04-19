@@ -1,0 +1,42 @@
+{
+    "frame_id": "train_0392",
+    "category": "puncture_only",
+    "box": {
+        "location_xy": [
+            0.2951591602203296,
+            0.40418701340363394
+        ],
+        "rotation_z": 0.14093978134852805
+    },
+    "camera": {
+        "radius": 1.3923136529995894,
+        "azimuth": 50.116314320055444,
+        "elevation": 34.24682114011588,
+        "target_jitter": [
+            0.0031961019094450677,
+            -0.00634542736830709,
+            0.01935044243650807
+        ]
+    },
+    "environment": {
+        "hdri_rotation_z": 28.57123533207315,
+        "ground": {
+            "pbr_folder": "Ground_020",
+            "uv_scale": 12.467291908788166,
+            "uv_rotation_z": 124.4315557757512
+        }
+    },
+    "objects": [
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "FRONT",
+            "u": 0.5508529767315979,
+            "v": 0.1414185563404926,
+            "rotation": 249.3027617097863,
+            "scale": 0.3765928390533011,
+            "z_index": 5
+        }
+    ]
+}

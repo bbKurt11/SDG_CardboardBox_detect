@@ -1,0 +1,65 @@
+{
+    "frame_id": "train_0478",
+    "category": "both",
+    "box": {
+        "location_xy": [
+            -0.05501815428925938,
+            0.006226194741592139
+        ],
+        "rotation_z": 2.7638677545476633
+    },
+    "camera": {
+        "radius": 1.6209368601591305,
+        "azimuth": 203.39979928920576,
+        "elevation": 55.19463639412067,
+        "target_jitter": [
+            -0.005938944085250229,
+            -0.002259380195883013,
+            -0.011600770471846805
+        ]
+    },
+    "environment": {
+        "hdri_rotation_z": 109.16159412176509,
+        "ground": {
+            "pbr_folder": "Ground_023",
+            "uv_scale": 14.094921001286131,
+            "uv_rotation_z": 45.155198192053625
+        }
+    },
+    "objects": [
+        {
+            "type": "defect",
+            "name": "Stain_Decal",
+            "rule": "A",
+            "empty_rotation": [
+                5.851283770766105,
+                5.3908979695006245,
+                5.26825872912799
+            ],
+            "scale": 0.7306671573789416,
+            "z_index": 1
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "BACK",
+            "u": -0.21985384850991868,
+            "v": -0.6147503142172855,
+            "rotation": 67.08211045756731,
+            "scale": 0.346838388695148,
+            "z_index": 5
+        },
+        {
+            "type": "defect",
+            "name": "Puncture_Decal",
+            "rule": "B",
+            "face": "RIGHT",
+            "u": -0.07200157986096667,
+            "v": -0.07201204691035779,
+            "rotation": 340.4595637048245,
+            "scale": 0.2995737657072802,
+            "z_index": 6
+        }
+    ]
+}

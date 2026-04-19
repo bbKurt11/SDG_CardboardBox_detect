@@ -14,7 +14,7 @@ SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 # ── 每次新實驗只改這一行（需與 08_train.py 的 YOLO2_DATA_EXP 一致）──
-EXPERIMENT_NAME = "smoke_test_v2_HN"
+EXPERIMENT_NAME = "production_v1_5000"
 # ──────────────────────────────────────────────────────────────────────
 
 RAW_IMG_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
@@ -50,7 +50,7 @@ if not os.path.exists(DATA_YAML):
 QA_COLORS = {0: (255, 100, 0), 1: (0, 220, 255)}
 QA_NAMES  = {0: "Stain (cls0)", 1: "Puncture (cls1)"}
 
-CLASS_LIMIT = 20   # VISUAL_QA=20 / TEST=50 / PRODUCTION=1000
+CLASS_LIMIT = 1000 # VISUAL_QA=20 / TEST=50 / PRODUCTION=1000
 class_counts    = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
 configs_seen    = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
 reclassified    = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}

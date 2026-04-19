@@ -32,7 +32,7 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-EXPERIMENT_NAME = "smoke_test_v2_HN"   # 與 08_train.py 保持一致
+EXPERIMENT_NAME = "production_v1_5000"   # 與 08_train.py 保持一致
 DEFAULT_WEIGHTS = os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME, "yolo2", "weights", "best.pt")
 TEST_DIR        = os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", EXPERIMENT_NAME, "images", "test")
 OUTPUT_DIR      = os.path.join(PROJECT_ROOT, "06_Raw_Output", "predict_yolo2", EXPERIMENT_NAME)
