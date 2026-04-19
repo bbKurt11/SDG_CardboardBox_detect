@@ -14,6 +14,7 @@ import time
 import glob
 import json
 import sys
+from datetime import datetime, timedelta
 
 # Windows CP950 終端無法顯示 emoji，強制改為 UTF-8
 if hasattr(sys.stdout, 'reconfigure'):
@@ -35,6 +36,56 @@ OUTPUT_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
 
 TOTAL_TARGET    = 5900  # VISUAL_QA=100 / TEST=500 / PRODUCTION=5900（clean 2000 + defect 3000×1.30=3900）
 TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
+
+TIMING_LOG = os.path.join(PROJECT_ROOT, "06_Raw_Output", "render_timing.json")
+
+
+# ==========================================
+# 計時工具（僅記錄，不干擾主流程輸出）
+# ==========================================
+def init_timing(start_count: int) -> dict:
+    """若 timing log 不存在則新建；已存在代表斷點續跑，保留原始起點。"""
+    if os.path.exists(TIMING_LOG):
+        with open(TIMING_LOG, "r", encoding="utf-8") as f:
+            return json.load(f)
+    record = {
+        "experiment": "production_v1_5000",
+        "target": TOTAL_TARGET,
+        "start_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "start_count": start_count,
+    }
+    with open(TIMING_LOG, "w", encoding="utf-8") as f:
+        json.dump(record, f, ensure_ascii=False, indent=2)
+    print(f"⏱️  計時開始：{record['start_time']}（起始張數 {start_count}）")
+    return record
+
+
+def finalize_timing(record: dict, final_count: int):
+    """完成時寫入結束資訊並印出摘要。"""
+    start = datetime.strptime(record["start_time"], "%Y-%m-%d %H:%M:%S")
+    elapsed = datetime.now() - start
+    done = final_count - record["start_count"]
+    elapsed_h = elapsed.total_seconds() / 3600
+
+    record["end_time"]             = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    record["end_count"]            = final_count
+    record["images_rendered"]      = done
+    record["total_hours"]          = round(elapsed_h, 2)
+    record["avg_images_per_hour"]  = round(done / elapsed_h, 1) if elapsed_h > 0 else 0
+    record["avg_seconds_per_image"] = round(elapsed.total_seconds() / done, 1) if done > 0 else 0
+
+    with open(TIMING_LOG, "w", encoding="utf-8") as f:
+        json.dump(record, f, ensure_ascii=False, indent=2)
+
+    print(f"\n{'='*50}")
+    print(f"  渲染計時摘要（{record['experiment']}）")
+    print(f"{'='*50}")
+    print(f"  開始：{record['start_time']}  結束：{record['end_time']}")
+    print(f"  張數：{record['start_count']} → {final_count}（共 {done} 張）")
+    print(f"  耗時：{str(elapsed).split('.')[0]}")
+    print(f"  速度：{record['avg_images_per_hour']} 張/小時（{record['avg_seconds_per_image']} 秒/張）")
+    print(f"  記錄：{TIMING_LOG}")
+    print(f"{'='*50}\n")
 
 
 # ==========================================
@@ -103,6 +154,9 @@ if not configs_are_valid():
 config_count = len(glob.glob(os.path.join(CONFIG_DIR, "*.json")))
 print(f"✅ configs 就緒：{config_count} 份劇本\n")
 
+# 計時初始化（斷點續跑時保留原始起點）
+timing_record = init_timing(count_rendered_images())
+
 # Step 2: 確認 Blender 與 .blend 存在
 if not os.path.exists(BLENDER_EXE):
     print(f"❌ 找不到 Blender！請確認路徑：\n   {BLENDER_EXE}")
@@ -127,6 +181,7 @@ while True:
 
     if current_count >= TOTAL_TARGET:
         print(f"\n🎉 完成！{current_count} / {TOTAL_TARGET} 張已渲染。Watchdog 下班。")
+        finalize_timing(timing_record, current_count)
         break
 
     print(f"📊 進度: {current_count} / {TOTAL_TARGET}　→ 啟動 Blender...")

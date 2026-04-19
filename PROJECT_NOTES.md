@@ -235,9 +235,30 @@ Blender 內部腳本，由 `03_watchdog.py` 透過 `-b --python` 啟動。每幀
 4. 渲染迴圈：啟動 Blender → 計算新增張數 → 未達 TOTAL_TARGET 則重啟
 
 ```python
-TOTAL_TARGET    = 500   # TEST=500 / PRODUCTION=5000
+TOTAL_TARGET    = 5900  # TEST=500 / PRODUCTION=5900
 TIMEOUT_SECONDS = 300   # 單次 Blender 執行上限（秒）
+TIMING_LOG      = "06_Raw_Output/render_timing.json"  # 計時記錄檔
 ```
+
+**計時機制（2026-04-19 加入）：**
+
+- `init_timing(start_count)` — watchdog 啟動時呼叫，將起始時間與張數寫入 `render_timing.json`；若檔案已存在（斷點續跑）則直接載入，保留原始起點。
+- `finalize_timing(record, final_count)` — 達到 `TOTAL_TARGET` 時呼叫，寫入結束時間並印出摘要：
+
+```
+==================================================
+  渲染計時摘要（production_v1_5000）
+==================================================
+  開始：YYYY-MM-DD HH:MM:SS  結束：YYYY-MM-DD HH:MM:SS
+  張數：0 → 5900（共 5900 張）
+  耗時：HH:MM:SS
+  速度：xxx 張/小時（x.x 秒/張）
+  記錄：D:\CardboardBox_detect\06_Raw_Output\render_timing.json
+==================================================
+```
+
+> **新實驗時**：刪除 `render_timing.json`，watchdog 下次啟動時自動建立新記錄。
+> **production_v1_5000 手動起點**：11:30 AM（2026-04-19），已預先寫入 `render_timing.json`。
 
 ---
 
@@ -669,18 +690,18 @@ YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 data → 05_Dataset_YOLO2/{YOLO2
 2. Puncture background FP 從 64% 降至 < 30%（更多負樣本比例）
 3. `--patience 20` 防止 val 雜訊觸發早停
 
-### production_v1_5000 Dataset 規格（預期）
+### production_v1_5000 Dataset 規格（✅ val/test 已就緒）
 
 | Dataset | Split | 張數 | 來源 | 備註 |
 |---------|-------|------|------|------|
-| YOLO1 | train | **~5900** | 合成全圖（新 Stain shader）| 無 HN，純合成 |
-| YOLO1 | val | **~30** | 實拍（解耦後）| 從原 test 114 張中獨立抽出 |
-| YOLO1 | test | **~84** | 實拍（解耦後）| 剩餘未進 val 的實拍 |
-| YOLO2 | train | **~3000** | 合成 ROI（1000×3）| CLASS_LIMIT=1000，tight crop |
-| YOLO2 | val | **~30** | 實拍 ROI（解耦後）| 與 YOLO1 val 同一批圖 |
-| YOLO2 | test | **~84** | 實拍 ROI（解耦後）| 與 YOLO1 test 同一批圖 |
+| YOLO1 | train | **~5900** | 合成全圖（新 Stain shader）| 無 HN，純合成，算圖完成後由 04_annotator 填入 |
+| YOLO1 | val | **30** | 實拍（解耦後）| both=2, clean_box=16, puncture=5, stain=7，val ⊄ test |
+| YOLO1 | test | **84** | 實拍（解耦後）| both=6, clean_box=46, puncture=15, stain=17 |
+| YOLO2 | train | **~3000** | 合成 ROI（1000×3）| CLASS_LIMIT=1000，tight crop，算圖完成後由 05_cropper 填入 |
+| YOLO2 | val | **30** | 實拍 ROI（解耦後）| 與 YOLO1 val 同一批圖，tight crop |
+| YOLO2 | test | **84** | 實拍 ROI（解耦後）| 與 YOLO1 test 同一批圖，tight crop |
 
-> ⚠️ val/test 解耦腳本需在 `python 04_annotator_yolo1.py` 執行**前**準備好，確保新實驗資料夾的 val/test 圖片已正確分配。
+> val/test 解耦已於 2026-04-19 完成（val ⊄ test 已驗證，重疊=0）。data.yaml 已建立。
 
 ---
 
@@ -728,7 +749,7 @@ HN 空背景對 YOLO1 的 epoch-1 鎖死問題產生決定性改善；background
 
 ---
 
-## 目前進度（截至 2026-04-19，production_v1_5000 算圖啟動中）
+## 目前進度（截至 2026-04-19，production_v1_5000 算圖進行中）
 
 ### 流水線腳本
 
@@ -756,7 +777,7 @@ HN 空背景對 YOLO1 的 epoch-1 鎖死問題產生決定性改善；background
 | Blender 算圖（500 張測試）| **✅ 完成（501 張已存於 06_Raw_Output/images/）** |
 | YOLO1 合成 train 標注 | **✅ 完成（501 張全圖 BBox）** |
 | YOLO2 合成 train 裁切 + 增強 | **✅ 完成（197 張 ROI，147 有瑕疵 label，50 clean 空 label）** |
-| Blender 算圖（5900 張正式，production_v1_5000）| **🔄 進行中（06_Raw_Output 已清空，03_watchdog.py 待啟動）** |
+| Blender 算圖（5900 張正式，production_v1_5000）| **⏸️ 暫停（2952/5900 張已渲染，2026-04-19 22:00 Ctrl+C 中斷，下次繼續）** |
 
 ### 實拍資料整理
 
@@ -788,7 +809,7 @@ HN 空背景對 YOLO1 的 epoch-1 鎖死問題產生決定性改善；background
 | Blender 算圖（5900 張，production_v1_5000）| **🔄 進行中** |
 | 04_annotator_yolo1.py（production_v1_5000）| **⏳ 算圖完成後** |
 | 05_cropper_yolo2.py（production_v1_5000）| **⏳ 算圖完成後，確認摘要表缺口=0** |
-| Val/Test 解耦（抽獨立 val 子集）| **⏳ 標注完成後，訓練前必做（從 test 114 張抽 ~30 張）** |
+| Val/Test 解耦（抽獨立 val 子集）| **✅ 完成（val=30 / test=84，val ⊄ test 驗證通過，data.yaml 已建）** |
 | 正式訓練 YOLO1（production_v1_5000）| **⏳ 解耦完成後，--patience 20** |
 | 正式訓練 YOLO2（production_v1_5000）| **⏳ 解耦完成後，--patience 20** |
 | production_v1_5000 推論（09+10 predict）| **⏳ 訓練完成後** |
@@ -817,12 +838,12 @@ HN 空背景對 YOLO1 的 epoch-1 鎖死問題產生決定性改善；background
 
 | Dataset | Split | 張數 | 狀態 | 備註 |
 |---------|-------|------|------|------|
-| YOLO1 | train | **~5900** | ⏳ 算圖中 | 純合成，無 HN（HN 留給 v2 對比）|
-| YOLO1 | val | **~30** | ⏳ 待解耦 | 從原 test 114 張獨立抽出 |
-| YOLO1 | test | **~84** | ⏳ 待解耦 | 解耦後剩餘實拍 |
-| YOLO2 | train | **~3000** | ⏳ 算圖中 | CLASS_LIMIT=1000，缺口需=0 才可訓練 |
-| YOLO2 | val | **~30** | ⏳ 待解耦 | 與 YOLO1 val 同一批，tight crop |
-| YOLO2 | test | **~84** | ⏳ 待解耦 | 與 YOLO1 test 同一批，tight crop |
+| YOLO1 | train | **~5900** | ⏸️ 算圖暫停（2952/5900）| 純合成，無 HN（HN 留給 v2 對比）|
+| YOLO1 | val | **30** | ✅ 已就緒（val ⊄ test）| both=2, clean_box=16, puncture=5, stain=7 |
+| YOLO1 | test | **84** | ✅ 已就緒 | both=6, clean_box=46, puncture=15, stain=17 |
+| YOLO2 | train | **~3000** | 🔄 算圖中 | CLASS_LIMIT=1000，05_cropper 結束確認缺口=0 |
+| YOLO2 | val | **30** | ✅ 已就緒（val ⊄ test）| 與 YOLO1 val 同一批，tight crop |
+| YOLO2 | test | **84** | ✅ 已就緒 | 與 YOLO1 test 同一批，tight crop |
 
 ---
 
@@ -866,30 +887,28 @@ python 03_watchdog.py    # configs 不存在時自動重跑 01_orchestrator.py
 # Step 2：標注與裁切（渲染完成後）
 python 04_annotator_yolo1.py     # → 04_Dataset_YOLO1/production_v1_5000/
 python 05_cropper_yolo2.py       # → 05_Dataset_YOLO2/production_v1_5000/
-                                 # ⚠️ 確認結束摘要「缺口」欄位全為 0
+                                 # ⚠️ 確認結束摘要「缺口」欄位全為 0（見下方說明）
 
-# Step 3：Val/Test 解耦（見 Phase C）
-
-# Step 4：正式訓練
+# Step 3：正式訓練（Val/Test 解耦已完成，可直接訓練）
 python 08_train.py --target yolo1 --patience 20
 python 08_train.py --target yolo2 --patience 20
 ```
 
 ---
 
-### Phase C：Val/Test 解耦（訓練前必做）
+### Phase C：Val/Test 解耦 ✅ 完成（2026-04-19）
 
-**目標**：從現有 test 114 張中**獨立抽出 ~30 張為 val**，確保 val ⊄ test。
+**成果**：從 114 張實拍圖中抽出 30 張為 val，84 張為 test（val ⊄ test 驗證通過，重疊=0）。
 
-**建議分配：**
-- 從 `clean_box`(62)、`stain`(24)、`puncture`(20)、`both`(8) 各按比例抽取
-- 新 val ≈ 30 張（clean 16 + stain 6 + puncture 5 + both 3）
-- 新 test ≈ 84 張（剩餘）
+| 類別 | val | test |
+|------|-----|------|
+| both | 2 | 6 |
+| clean_box | 16 | 46 |
+| puncture | 5 | 15 |
+| stain | 7 | 17 |
+| **合計** | **30** | **84** |
 
-**作業方式**（YOLO1 + YOLO2 各自的 production_v1_5000 實驗資料夾）：
-1. 將抽出的 ~30 張圖片 + labels 放入 `.../production_v1_5000/images/val/` + `labels/val/`
-2. 剩餘 ~84 張放入 `.../production_v1_5000/images/test/` + `labels/test/`
-3. YOLO2 val/test 對應做 tight crop ROI（與 smoke_test_v2_HN 相同邏輯）
+YOLO1 + YOLO2 各自的 production_v1_5000 val/test images + labels 已複製完成，data.yaml 已建立，可在算圖完成後直接進入訓練。
 
 ### Phase D：正式版研究結論計劃
 
@@ -898,14 +917,6 @@ python 08_train.py --target yolo2 --patience 20
 - 所有實驗 test predict 圖疊圖對比（v1_500SDG / v2_HN / production_v1 / production_v2）
 - **特別章節**：HN 空背景對 epoch-1 鎖死的改善
 - 最終 mAP + Webcam FPS 整合入論文/報告
-
----
-
-### 正式版研究結論計劃
-
-- 所有實驗（v1 / v2 / 正式版）的 test predict 圖疊圖對比，記錄 Stain / Puncture / FP 的迭代演進
-- **特別章節**：「Hard Negative 空背景對 YOLO1 epoch-1 鎖死問題的改善」— 記錄 HN 實驗的決定性效果
-- 最終 mAP 與即時 demo FPS 數據整合入論文/報告
 
 ---
 
@@ -927,7 +938,18 @@ python 08_train.py --target yolo2 --patience 20
 
 **解法**：將 22 張 HN（空背景）加入 YOLO1 train，稀釋 epoch 1 的假性高分（fitness 0.890→0.855），讓 epoch 30 的真實訓練分得以超越，best.pt 不再鎖死。
 
-**殘留風險**：val ⊂ test 問題在 5000 張正式版前必須解耦（val/test 各自獨立）。
+**殘留風險**：~~val ⊂ test 問題在 5000 張正式版前必須解耦~~ → ✅ production_v1_5000 val/test 已解耦（2026-04-19）。
+
+---
+
+### P010 — 05_cropper_yolo2.py 摘要表「缺口」說明
+**狀態**：✅ 設計完成（P009 新增）
+
+**「缺口」定義**：`CLASS_LIMIT - 實際保存數`。每個類別的目標張數（`CLASS_LIMIT=1000`）減去腳本實際成功保存的張數。若 > 0，代表該類別不足，原因通常是：
+- mask 面積太小（`dw*dh < 60` 或邊長 `< 6px`）被過濾丟棄
+- Blender 幀的 mask 完全空白（背景渲染失敗）
+
+**因應方式**：結束時看摘要表，若有 ⚠️ 則提高 `01_orchestrator.py` 的 `SAFETY_MARGIN`（例如 1.30→1.50），清空 `06_Raw_Output/configs/`，重跑 `03_watchdog.py` + `05_cropper_yolo2.py`。
 
 ---
 
