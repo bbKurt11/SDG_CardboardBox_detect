@@ -26,13 +26,16 @@ if hasattr(sys.stderr, 'reconfigure'):
 # ==========================================
 # 1. 常數設定
 # ==========================================
-TOTAL_IMAGES = 100             # VISUAL_QA=100 / TEST=500 / PRODUCTION=5000
 DISTRIBUTION = {               # VISUAL_QA / TEST  / PRODUCTION
     "clean":          50,      #        50 /  250  / 2000
     "stain_only":     20,      #        20 /  100  / 1000
     "puncture_only":  20,      #        20 /  100  / 1000
     "both":           10,      #        10 /   50  / 1000
 }
+
+# defect 類別的算圖安全緩衝倍率，補償 mask 面積過濾造成的損失
+# clean 不需緩衝（Box Mask 幾乎不失敗）；defect 類別依歷史損耗率設定
+SAFETY_MARGIN = 1.30   # 1.30 = 預留 30% 緩衝（視實際損耗可調整）
 
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
@@ -118,13 +121,21 @@ def generate_config(frame_id: str, category: str) -> dict:
 # 3. 主執行
 # ==========================================
 if __name__ == "__main__":
-    total = sum(DISTRIBUTION.values())
-    print(f"🎬 開始生成 {total} 張劇本...")
-    print(f"   配比: {DISTRIBUTION}")
+    # defect 類別加上安全緩衝，確保 YOLO2 cropper 過濾後仍能達到目標數量
+    render_counts = {
+        cat: num if cat == "clean" else math.ceil(num * SAFETY_MARGIN)
+        for cat, num in DISTRIBUTION.items()
+    }
+    total_render      = sum(render_counts.values())
+    total_yolo2_target = sum(DISTRIBUTION.values())
+
+    print(f"🎬 開始生成劇本...")
+    print(f"   YOLO2 目標數量: {DISTRIBUTION}（總計 {total_yolo2_target} 張）")
+    print(f"   實際渲染數量  : {render_counts}（總計 {total_render} 張，defect ×{SAFETY_MARGIN} 緩衝）")
     print(f"   輸出至: {OUTPUT_DIR}\n")
 
     count = 0
-    for category, num in DISTRIBUTION.items():
+    for category, num in render_counts.items():
         for _ in range(num):
             frame_id = f"train_{count:04d}"
             cfg = generate_config(frame_id, category)
@@ -134,3 +145,4 @@ if __name__ == "__main__":
             count += 1
 
     print(f"✅ 生成完畢！{count} 份劇本已存至: {OUTPUT_DIR}")
+    print(f"   （YOLO1 訓練量: 全 {count} 張；YOLO2 每類上限依 CLASS_LIMIT 設定）")

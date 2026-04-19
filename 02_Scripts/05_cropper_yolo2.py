@@ -10,29 +10,50 @@ if hasattr(sys.stdout, 'reconfigure'):
 if hasattr(sys.stderr, 'reconfigure'):
     sys.stderr.reconfigure(encoding='utf-8')
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-RAW_IMG_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
-RAW_MASK_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "masks")
-JSON_DIR    = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
+# ── 每次新實驗只改這一行（需與 08_train.py 的 YOLO2_DATA_EXP 一致）──
+EXPERIMENT_NAME = "smoke_test_v2_HN"
+# ──────────────────────────────────────────────────────────────────────
 
-# 原始乾淨 ROI 備份（未增強）
+RAW_IMG_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
+RAW_MASK_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "masks")
+JSON_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
+
+# 原始乾淨 ROI 備份（未增強，flat 路徑，僅供目視回溯）
 READY_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images_ready", "yolo2")
-# YOLO2 訓練資料夾（增強後）
-YOLO2_IMG_DIR = os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", "images", "train")
-YOLO2_LBL_DIR = os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", "labels", "train")
+# YOLO2 訓練資料夾（版本化路徑，與 08_train.py 一致）
+DATASET_DIR   = os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", EXPERIMENT_NAME)
+YOLO2_IMG_DIR = os.path.join(DATASET_DIR, "images", "train")
+YOLO2_LBL_DIR = os.path.join(DATASET_DIR, "labels", "train")
 QA_DIR        = os.path.join(PROJECT_ROOT, "06_Raw_Output", "qa_visualization", "yolo2")
 
 for d in [READY_DIR, YOLO2_IMG_DIR, YOLO2_LBL_DIR, QA_DIR]:
     os.makedirs(d, exist_ok=True)
+
+# 若 data.yaml 不存在，自動建立（val/test 由其他腳本填入）
+DATA_YAML = os.path.join(DATASET_DIR, "data.yaml")
+if not os.path.exists(DATA_YAML):
+    dataset_path = DATASET_DIR.replace(os.sep, '/')
+    with open(DATA_YAML, "w", encoding="utf-8") as f:
+        f.write(f"# YOLO2 Dataset — {EXPERIMENT_NAME}\n")
+        f.write(f"path: {dataset_path}\n")
+        f.write("train: images/train\n")
+        f.write("val:   images/val\n")
+        f.write("test:  images/test\n")
+        f.write("nc: 2\n")
+        f.write("names:\n  - Stain\n  - Puncture\n")
+    print(f"📝 data.yaml 已建立: {DATA_YAML}")
 
 # QA 標框顏色：Stain=藍, Puncture=黃
 QA_COLORS = {0: (255, 100, 0), 1: (0, 220, 255)}
 QA_NAMES  = {0: "Stain (cls0)", 1: "Puncture (cls1)"}
 
 CLASS_LIMIT = 20   # VISUAL_QA=20 / TEST=50 / PRODUCTION=1000
-class_counts = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
+class_counts    = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
+configs_seen    = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
+reclassified    = {"clean": 0, "stain_only": 0, "puncture_only": 0, "both": 0}
 
 PADDING_RATIO = 0.05
 
@@ -80,6 +101,7 @@ for json_path in glob.glob(os.path.join(JSON_DIR, "*.json")):
         config = json.load(f)
 
     category = config["category"]
+    configs_seen[category] = configs_seen.get(category, 0) + 1
     if class_counts[category] >= CLASS_LIMIT:
         continue
 
@@ -169,6 +191,7 @@ for json_path in glob.glob(os.path.join(JSON_DIR, "*.json")):
     # --- 步驟 3: 防禦機制 + 儲存 ---
     if category != "clean" and len(yolo2_labels) == 0:
         actual_category = "clean"
+        reclassified[category] = reclassified.get(category, 0) + 1
     else:
         actual_category = category
 
@@ -208,7 +231,25 @@ for json_path in glob.glob(os.path.join(JSON_DIR, "*.json")):
 
         class_counts[actual_category] += 1
 
-print(f"✅ YOLO2 數據生成完成！最終各類數量：{class_counts}")
-print(f"   備份（原始 ROI）: {READY_DIR}")
+print(f"\n{'─'*64}")
+print(f"  {'類別':<14} {'目標':>4}  {'JSON配置':>6}  {'已保存':>5}  {'再分類':>5}  {'缺口':>4}")
+print(f"{'─'*64}")
+any_shortfall = False
+for cat in class_counts:
+    target = CLASS_LIMIT
+    seen   = configs_seen.get(cat, 0)
+    saved  = class_counts[cat]
+    reclas = reclassified.get(cat, 0)
+    gap    = target - saved
+    flag   = "  ⚠️" if gap > 0 else ""
+    if gap > 0:
+        any_shortfall = True
+    print(f"  {cat:<14} {target:>4}  {seen:>6}  {saved:>5}  {reclas:>5}  {gap:>4}{flag}")
+print(f"{'─'*64}")
+if any_shortfall:
+    print("⚠️  部分類別未達目標！請提高 SAFETY_MARGIN（01_orchestrator.py）後重跑。")
+else:
+    print("✅ 所有類別均達到目標數量。")
+print(f"\n   備份（原始 ROI）: {READY_DIR}")
 print(f"   訓練資料夾（增強後）: {YOLO2_IMG_DIR}")
 print(f"   QA 視覺化: {QA_DIR}")

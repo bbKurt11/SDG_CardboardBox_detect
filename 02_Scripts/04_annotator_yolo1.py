@@ -9,21 +9,40 @@ if hasattr(sys.stdout, 'reconfigure'):
 if hasattr(sys.stderr, 'reconfigure'):
     sys.stderr.reconfigure(encoding='utf-8')
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+
+# ── 每次新實驗只改這一行（需與 08_train.py 的 YOLO1_DATA_EXP 一致）──
+EXPERIMENT_NAME = "smoke_test_v2_HN"
+# ──────────────────────────────────────────────────────────────────────
 
 RAW_IMG_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
 RAW_MASK_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "masks")
 
-# 原始乾淨圖備份（未增強）
+# 原始乾淨圖備份（未增強，flat 路徑，僅供目視回溯）
 READY_DIR     = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images_ready", "yolo1")
-# YOLO1 訓練資料夾（直接複製，無增強）
-YOLO1_IMG_DIR = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", "images", "train")
-YOLO1_LBL_DIR = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", "labels", "train")
+# YOLO1 訓練資料夾（版本化路徑，與 08_train.py 一致）
+DATASET_DIR   = os.path.join(PROJECT_ROOT, "04_Dataset_YOLO1", EXPERIMENT_NAME)
+YOLO1_IMG_DIR = os.path.join(DATASET_DIR, "images", "train")
+YOLO1_LBL_DIR = os.path.join(DATASET_DIR, "labels", "train")
 QA_DIR        = os.path.join(PROJECT_ROOT, "06_Raw_Output", "qa_visualization", "yolo1")
 
 for d in [READY_DIR, YOLO1_IMG_DIR, YOLO1_LBL_DIR, QA_DIR]:
     os.makedirs(d, exist_ok=True)
+
+# 若 data.yaml 不存在，自動建立（val/test 由其他腳本填入）
+DATA_YAML = os.path.join(DATASET_DIR, "data.yaml")
+if not os.path.exists(DATA_YAML):
+    dataset_path = DATASET_DIR.replace(os.sep, '/')
+    with open(DATA_YAML, "w", encoding="utf-8") as f:
+        f.write(f"# YOLO1 Dataset — {EXPERIMENT_NAME}\n")
+        f.write(f"path: {dataset_path}\n")
+        f.write("train: images/train\n")
+        f.write("val:   images/val\n")
+        f.write("test:  images/test\n")
+        f.write("nc: 1\n")
+        f.write("names:\n  - The_Box\n")
+    print(f"📝 data.yaml 已建立: {DATA_YAML}")
 
 print("📦 開始處理 YOLO1 數據 (全圖找紙箱)...")
 

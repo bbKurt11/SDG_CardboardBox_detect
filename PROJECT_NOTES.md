@@ -518,6 +518,9 @@ Patience=50 的意思是「連續 50 epoch 沒出現新 best fitness 就停」�
 | `01_orchestrator.py` | 新增 `environment.bg_strength: 0.8~1.5` | 避免過暗 HDRI 造成全黑場景 |
 | `02_blender_render.py` | `apply_dynamic_decal` Puncture 載入時強制 Non-Color | 預設 sRGB 讓深色破口被 gamma curve 扭曲 |
 | `02_blender_render.py` | PASS1 前套用 `bg_strength` 倍率；frame 結束還原至真實原值 | 防止多幀間 bg_strength 累乘 |
+| `01_orchestrator.py` | 移除 `TOTAL_IMAGES`，改用 `SAFETY_MARGIN=1.30`；defect 類別生成 `ceil(num × 1.30)` 份 config | 補償 mask 面積過濾造成的 YOLO2 數量缺口 |
+| `04_annotator_yolo1.py` | 新增 `EXPERIMENT_NAME` 常數；train 輸出路徑改為版本化（`04_Dataset_YOLO1/{EXP}/`）；自動生成 `data.yaml` | 與 `08_train.py` 路徑一致，消除每次新實驗手動 mv 的必要 |
+| `05_cropper_yolo2.py` | 新增 `EXPERIMENT_NAME` 常數；train 輸出路徑改為版本化（`05_Dataset_YOLO2/{EXP}/`）；自動生成 `data.yaml`；新增 `configs_seen` / `reclassified` 追蹤與結束摘要表 | 路徑一致性 + 數量控制診斷 |
 
 ---
 
@@ -749,6 +752,7 @@ HN 空背景對 YOLO1 的 epoch-1 鎖死問題產生決定性改善；background
 | smoke_test_v2_HN 推論（09+10 predict）| **✅ 完成（predict 圖已產出，目視評估完成）**|
 | **Blender Stain shader 調整** | **✅ 完成（2026-04-18，材質重調後 100 張視覺 QA 通過）**|
 | **100 張視覺 QA（新 shader + P1-P4 優化）** | **✅ 完成（Stain 有機形狀通過驗收，BBox 精準）**|
+| **Pipeline 數量控制 + 路徑一致性修復（P009）** | **✅ 完成（2026-04-19，SAFETY_MARGIN + EXPERIMENT_NAME + 摘要表）**|
 | Blender 算圖（5000 張正式）| **⏳ 下一步** |
 | 04_annotator_yolo1.py 重跑（5000 張）| **⏳ 算圖完成後** |
 | 05_cropper_yolo2.py 重跑（5000 張）| **⏳ 算圖完成後** |
@@ -953,37 +957,64 @@ if keyword == "puncture":
 
 ---
 
-## 500 張測試切換設定
+### P009 — YOLO2 資料集數量無法對齊目標（mask 過濾缺口 + 路徑不一致）
+**狀態**：✅ 已修復（2026-04-19）
 
-修改以下三個常數後直接執行 `python 03_watchdog.py`：
+**現象**：100 張視覺 QA 測試中，YOLO2 各類實際保存量低於計劃：
+- `stain_only`：目標 20，實際 16（缺口 4）
+- `puncture_only`：目標 20，實際 14（缺口 6）
+
+另外，`04_annotator_yolo1.py` / `05_cropper_yolo2.py` 寫入 flat 路徑，`08_train.py` 讀取版本化路徑，每次新實驗須手動 `mv` 檔案，且路徑一旦搞錯訓練資料就用錯版本。
+
+**根本原因**：
+1. Orchestrator 生成的 config 數量恰好等於 CLASS_LIMIT，沒有留緩衝給 mask 面積過濾（`dw*dh < 60` 等條件）丟棄的幀。
+2. 被過濾的 defect 幀重分類為 clean，若 clean 額度已滿則靜默丟棄，無任何警告輸出。
+3. 04/05 腳本輸出路徑為 flat，與 08_train.py 的版本化路徑不匹配。
+
+**修復**：
+- `01_orchestrator.py`：新增 `SAFETY_MARGIN=1.30`；defect 類別改為生成 `ceil(num × 1.30)` 份 config，讓 Blender 多渲染 30% 備用幀。mask 過濾防禦機制完全不變（壞幀仍被丟棄），只是備用幀足夠多讓 CLASS_LIMIT 能填滿。
+- `04_annotator_yolo1.py`：新增 `EXPERIMENT_NAME` 常數，輸出至 `04_Dataset_YOLO1/{EXP}/images/train/`；自動生成 `data.yaml`（若不存在）。
+- `05_cropper_yolo2.py`：同上改為版本化路徑；新增 `configs_seen` / `reclassified` 計數器；結束時印出摘要表，缺口 > 0 觸發 ⚠️ 警告，提示使用者調高 `SAFETY_MARGIN`。
+
+---
+
+## 各規模切換設定
+
+> 每次調整只需改以下常數，`01_orchestrator.py` 會自動依 `SAFETY_MARGIN` 計算實際渲染量。
+
+### 500 張測試
 
 ```python
 # 01_orchestrator.py
-TOTAL_IMAGES = 500
 DISTRIBUTION = {"clean": 250, "stain_only": 100, "puncture_only": 100, "both": 50}
+SAFETY_MARGIN = 1.30   # defect 類別實際算圖量 = ceil(num × 1.30)
 
 # 03_watchdog.py
-TOTAL_TARGET = 500
+TOTAL_TARGET = sum(render_counts.values())   # 自動由 orchestrator 計算；手動估算約 565
+
+# 04_annotator_yolo1.py / 05_cropper_yolo2.py / 08_train.py / 09_predict / 10_predict / 11_realtime
+EXPERIMENT_NAME = "your_experiment_name"
 
 # 05_cropper_yolo2.py
 CLASS_LIMIT = 50
 ```
 
----
-
-## 正式版 5000 張切換設定
+### 正式版 5000 張
 
 ```python
 # 01_orchestrator.py
-TOTAL_IMAGES = 5000
 DISTRIBUTION = {"clean": 2000, "stain_only": 1000, "puncture_only": 1000, "both": 1000}
+SAFETY_MARGIN = 1.30   # 實際算圖量約 5600 張（clean 2000 不加緩衝）
 
 # 03_watchdog.py
-TOTAL_TARGET    = 5000
+TOTAL_TARGET = 5600   # 依上述估算設定（略高於實際量即可）
 TIMEOUT_SECONDS = 300
 
 # 02_blender_render.py  ← samples 已在 500 張測試時升至 128，正式版維持
-scene.cycles.samples = 128   # 主圖（GPU OptiX 加速後成本可接受）；Mask Pass 固定為 8
+scene.cycles.samples = 128
+
+# 04_annotator_yolo1.py / 05_cropper_yolo2.py / 08_train.py / 09_predict / 10_predict / 11_realtime
+EXPERIMENT_NAME = "production_v1_5000"
 
 # 05_cropper_yolo2.py
 CLASS_LIMIT = 1000
