@@ -8,5 +8,11 @@
     "end": "2026-04-19 ~22:00",
     "images_reached": 2952,
     "note": "Ctrl+C 中斷，train_2952 已刪除（可能不完整），下次從 2952 張繼續"
-  }
+  },
+  "end_time": "2026-04-21 10:32:13",
+  "end_count": 6450,
+  "images_rendered": 6450,
+  "total_hours": 47.04,
+  "avg_images_per_hour": 137.1,
+  "avg_seconds_per_image": 26.3
 }

@@ -13,9 +13,10 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-# ── 每次新實驗只改這一行（需與 08_train.py 的 YOLO2_DATA_EXP 一致）──
-EXPERIMENT_NAME = "production_v1_5000"
-# ──────────────────────────────────────────────────────────────────────
+# ── 每次新實驗只改這兩行（EXPERIMENT_NAME 需與 08_train.py 的 YOLO2_DATA_EXP 一致）──
+EXPERIMENT_NAME    = "production_v1_5000"
+APPLY_AUGMENTATION = True   # False = 對照版（不套用 Sim-to-Real 增強，用於 production_v1_noaug）
+# ──────────────────────────────────────────────────────────────────────────────────────
 
 RAW_IMG_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "images")
 RAW_MASK_DIR = os.path.join(PROJECT_ROOT, "06_Raw_Output", "masks")
@@ -199,20 +200,20 @@ for json_path in glob.glob(os.path.join(JSON_DIR, "*.json")):
         # 備份原始乾淨 ROI
         cv2.imwrite(os.path.join(READY_DIR, f"{base_name}.png"), roi_img)
 
-        # 增強後寫入 YOLO2 訓練資料夾
-        aug_img = augment_yolo2(roi_img)
-        cv2.imwrite(os.path.join(YOLO2_IMG_DIR, f"{base_name}.png"), aug_img)
+        # 寫入 YOLO2 訓練資料夾（APPLY_AUGMENTATION=False 時直接用原始 ROI）
+        out_img = augment_yolo2(roi_img) if APPLY_AUGMENTATION else roi_img
+        cv2.imwrite(os.path.join(YOLO2_IMG_DIR, f"{base_name}.png"), out_img)
 
         if yolo2_labels:
             with open(os.path.join(YOLO2_LBL_DIR, f"{base_name}.txt"), "w") as f:
                 f.write("\n".join(yolo2_labels))
 
-        # QA：只對有瑕疵的圖存（用增強後的圖標框，所見即所訓練）
+        # QA：只對有瑕疵的圖存（用訓練圖標框，所見即所訓練）
         if not yolo2_labels:
             class_counts[actual_category] += 1
             continue
 
-        qa_img = aug_img.copy()
+        qa_img = out_img.copy()
         qa_h, qa_w = qa_img.shape[:2]
         for lbl in yolo2_labels:
             parts = lbl.split()

@@ -37,6 +37,10 @@ DISTRIBUTION = {               # VISUAL_QA / TEST  / PRODUCTION
 # clean 不需緩衝（Box Mask 幾乎不失敗）；defect 類別依歷史損耗率設定
 SAFETY_MARGIN = 1.30   # 1.30 = 預留 30% 緩衝（視實際損耗可調整）
 
+# 補跑時設定此偏移，避免與已有 configs 的 frame_id 衝突
+# 正常新實驗時保持 0；補跑時設定為現有最大 frame index + 1（例如 5900）
+FRAME_START_OFFSET = 0
+
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 OUTPUT_DIR   = os.path.join(PROJECT_ROOT, "06_Raw_Output", "configs")
@@ -134,7 +138,7 @@ if __name__ == "__main__":
     print(f"   實際渲染數量  : {render_counts}（總計 {total_render} 張，defect ×{SAFETY_MARGIN} 緩衝）")
     print(f"   輸出至: {OUTPUT_DIR}\n")
 
-    count = 0
+    count = FRAME_START_OFFSET
     for category, num in render_counts.items():
         for _ in range(num):
             frame_id = f"train_{count:04d}"
