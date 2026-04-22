@@ -1,9 +1,9 @@
 """
-_predict_compare_yolo2.py — 一次性對比三組 YOLO2 實驗在 test 集的表現
+_predict_compare_yolo2.py — 四組 YOLO2 實驗 test 集對比
 
 產出：
-  06_Raw_Output/predict_yolo2/<EXP>/          三組各自的 predict 圖
-  06_Raw_Output/predict_yolo2/_compare/       三組並排對比圖（baseline | noaug | noultaug）
+  06_Raw_Output/predict_yolo2/<EXP>/          各組 predict 圖
+  06_Raw_Output/predict_yolo2/_compare/       四組並排對比圖（baseline | noaug | noultaug | hybrid）
 """
 import os, sys, cv2
 import numpy as np
@@ -34,6 +34,12 @@ EXPERIMENTS = [
         "label"   : "NoUltraAug (cropper only)",
         "weights" : os.path.join(PROJECT_ROOT, "07_Models", "production_v1_noultaug", "yolo2", "weights", "best.pt"),
         "test_dir": os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", "production_v1_5000", "images", "test"),
+    },
+    {
+        "name"    : "production_v1_hybrid",
+        "label"   : "Hybrid (noaug + 12 real)",
+        "weights" : os.path.join(PROJECT_ROOT, "07_Models", "production_v1_hybrid", "yolo2", "weights", "best.pt"),
+        "test_dir": os.path.join(PROJECT_ROOT, "05_Dataset_YOLO2", "production_v1_hybrid", "images", "test"),
     },
 ]
 

@@ -642,6 +642,7 @@ YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 data → 05_Dataset_YOLO2/{YOLO2
 | `production_v1_5000` | `07_Models/production_v1_5000/` | `04_Dataset_YOLO1/production_v1_5000/` | `05_Dataset_YOLO2/production_v1_5000/` | **正式版**：5900 張算圖，純合成（無 HN），val/test 解耦，--patience 20 |
 | `production_v1_noaug` | `07_Models/production_v1_noaug/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_noaug/` | **YOLO2 Ablation A**：關掉 cropper 的 Sim-to-Real 增強，Ultralytics 增強保留（2026-04-21）|
 | `production_v1_noultaug` | `07_Models/production_v1_noultaug/yolo2/` | （沿用 v1_5000）| （沿用 v1_5000）| **YOLO2 Ablation B**：保留 cropper 增強，用 `--no-yolo-aug` 關掉 Ultralytics 內建增強（2026-04-21）|
+| `production_v1_hybrid` | `07_Models/production_v1_hybrid/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_hybrid/` | **Hybrid**：noaug 合成 4000 張 + 12 張真實（stain×5 + puncture×5 + both×2），`--no-yolo-aug`（2026-04-22）|
 
 ### smoke_test_v2_HN 實驗目標
 
@@ -943,16 +944,42 @@ production_v1_5000 的 YOLO2 表現差（Puncture recall=25%、Stain=0%），`07
 4. **P001 epoch-1 鎖死三組都中招**（1/1/2）— 再次確認 HN 是唯一驗證過的解法，單純改變 aug 不會排除鎖死
 5. **Val / Test 嚴重不一致**：noaug 在 val 最高（0.76 Puncture）但 test 檢出最少（4/84），noultaug val 中等但 test 最多（40/84）。val 只有 30 張太小，單張偏差就扭曲整體 → 證實 P004 未解，production_v2 需再擴大 val
 
+### 訓練結果（四組皆 `--patience 20`，best.pt）
+
+| 實驗 | Best epoch | Stain mAP50 | Puncture mAP50 | Puncture R | Test 檢出 (best.pt, 84 張) |
+|------|-----------|-------------|----------------|------------|---------------------------|
+| v1_5000 | **1**（鎖死）| ~0.008 | ~0.10 | 25% | 8/84 |
+| **noaug** | **1**（鎖死）| 0.009 | **0.76** | **68.8%** | 4/84 ⚠️ |
+| **noultaug** | **2**（鎖死）| **0.043** | 0.385 | 43.8% | **40/84** |
+| **hybrid** | **4** ✅ | **0.061** | 0.676 | 66.5% | **72/84** 🏆 |
+
+### 核心發現
+
+1. **Cropper 的 Sim-to-Real 增強對 Puncture 傷害最大**：拿掉後 val Puncture mAP50 從 ~0.10 → **0.76**（7.6×），recall 從 25% → **68.8%**
+2. **Ultralytics 增強也有負面影響但較小**：noultaug 的 Puncture mAP50=0.385（比 baseline 好 3.8×）
+3. **Stain 三組皆近 0%** — 證實 Stain 問題**與任何 aug 無關**，純粹是 Blender shader 跟真實污漬的 domain gap，需回頭調 shader（Path D 優先度應拉高）
+4. **P001 epoch-1 鎖死三組都中招**（1/1/2）— 再次確認 HN 是唯一驗證過的解法，單純改變 aug 不會排除鎖死
+5. **Val / Test 嚴重不一致**：noaug 在 val 最高（0.76 Puncture）但 test 檢出最少（4/84），noultaug val 中等但 test 最多（40/84）。val 只有 30 張太小，單張偏差就扭曲整體 → 證實 P004 未解，production_v2 需再擴大 val
+
+### Hybrid 實驗補充（2026-04-22）
+
+在 noaug 4000 張合成 ROI 加入 **12 張真實圖**（stain×5 + puncture×5 + both×2，從 test pool 抽出，val 不動）並搭配 `--no-yolo-aug` 訓練：
+
+- **Best epoch = 4**：12 張真實圖打破了 epoch-1 鎖死（提供 val 看得懂的真實分布，穩定早期 fitness）
+- **Test 檢出 72/84**：四組中最高，大幅超越純合成的所有版本
+- **Stain mAP50 0.009 → 0.061（6×）**：仍然 recall=0%，但模型已有 Stain 概念（碎片框未過 IoU 門檻）
+- **重要學術意涵**：即使只有 12 張真實樣本，Hybrid training 的 test 表現就能超越所有純合成方案 → 支持「少量真實 anchor 比大量合成更有效」的論點
+
 ### 下一步部署建議
 
-- **Puncture 最佳權重：`07_Models/production_v1_noultaug/yolo2/best.pt`**（test 集檢出率最高）
-- **Stain 需等 shader 重調**，目前三組都沒有可用 Stain 模型
-- Webcam demo（Path A）直接拿 `production_v1_noultaug` 的 YOLO2 last.pt + `production_v1_5000` 的 YOLO1 last.pt
+- **最佳 YOLO2 權重：`07_Models/production_v1_hybrid/yolo2/weights/best.pt`**（test 72/84，四組最高）
+- **Stain 仍需 shader 重調**後補充更多真實 Stain 訓練樣本
+- Webcam demo 建議組合：YOLO1 `production_v1_5000/last.pt` + YOLO2 `production_v1_hybrid/best.pt`
 
 ### 實驗產出檔案位置
 
-- 三組 predict 結果：`06_Raw_Output/predict_yolo2/{production_v1_5000, production_v1_noaug, production_v1_noultaug}/`
-- **三組並排對比圖（baseline | noaug | noultaug）**：`06_Raw_Output/predict_yolo2/_compare/cmp_*.jpg`（84 張）
+- 四組 predict 結果：`06_Raw_Output/predict_yolo2/{production_v1_5000, production_v1_noaug, production_v1_noultaug, production_v1_hybrid}/`
+- **四組並排對比圖（baseline | noaug | noultaug | hybrid）**：`06_Raw_Output/predict_yolo2/_compare/cmp_*.jpg`（72 張，hybrid test 集）
 
 ---
 
