@@ -1,0 +1,13 @@
+# YOLO2 Dataset — production_v1_realonly
+# = 純實拍訓練（無合成資料）
+#   44 真實 train = 12 stain + 10 puncture + 2 both + 20 clean_box (negative anchor)
+# Val / Test 與 hybrid_v2 完全一致，確保公平對照
+# 目的：驗證合成資料到底有沒有用 — 對照組 A (hybrid_v2: 4000合成+44真實) vs B (本組: 0合成+44真實)
+path: D:/CardboardBox_detect/05_Dataset_YOLO2/production_v1_realonly
+train: images/train
+val:   images/val
+test:  images/test
+nc: 2
+names:
+  - Stain
+  - Puncture

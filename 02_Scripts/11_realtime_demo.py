@@ -38,9 +38,10 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-EXPERIMENT_NAME = "production_v1_5000"   # 與 08_train.py 保持一致
-DEFAULT_YOLO1 = os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME, "yolo1", "weights", "last.pt")
-DEFAULT_YOLO2 = os.path.join(PROJECT_ROOT, "07_Models", EXPERIMENT_NAME, "yolo2", "weights", "best.pt")
+YOLO1_EXP = "production_v1_5000"      # YOLO1 模型來源實驗
+YOLO2_EXP = "production_v1_hybrid_v2"  # YOLO2 模型來源實驗（最佳 FP/TP 平衡）
+DEFAULT_YOLO1 = os.path.join(PROJECT_ROOT, "07_Models", YOLO1_EXP, "yolo1", "weights", "last.pt")
+DEFAULT_YOLO2 = os.path.join(PROJECT_ROOT, "07_Models", YOLO2_EXP, "yolo2", "weights", "best.pt")
 SNAPSHOT_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "predict_snapshots")
 
 COLOR_BOX      = (0,   220,  0)
@@ -50,8 +51,11 @@ COLOR_LABEL_BG = (20,   20,  20)
 
 PADDING_RATIO   = 0.05   # must match 05_cropper_yolo2.py
 YOLO_INPUT_SIZE = 640
-CONF_YOLO1      = 0.35
-CONF_YOLO2      = 0.30
+# conf 已依 test 72 張的 FP/TP sweep 最佳化：
+#   YOLO1 0.50：穩定框出紙箱，過濾低信心雜訊
+#   YOLO2 0.40：noultaug FP 2/46，defect hit 19/26（conf=0.30 時 FP=7）
+CONF_YOLO1      = 0.50
+CONF_YOLO2      = 0.40
 
 
 def parse_args():

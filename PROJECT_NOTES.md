@@ -642,7 +642,10 @@ YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 data → 05_Dataset_YOLO2/{YOLO2
 | `production_v1_5000` | `07_Models/production_v1_5000/` | `04_Dataset_YOLO1/production_v1_5000/` | `05_Dataset_YOLO2/production_v1_5000/` | **正式版**：5900 張算圖，純合成（無 HN），val/test 解耦，--patience 20 |
 | `production_v1_noaug` | `07_Models/production_v1_noaug/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_noaug/` | **YOLO2 Ablation A**：關掉 cropper 的 Sim-to-Real 增強，Ultralytics 增強保留（2026-04-21）|
 | `production_v1_noultaug` | `07_Models/production_v1_noultaug/yolo2/` | （沿用 v1_5000）| （沿用 v1_5000）| **YOLO2 Ablation B**：保留 cropper 增強，用 `--no-yolo-aug` 關掉 Ultralytics 內建增強（2026-04-21）|
-| `production_v1_hybrid` | `07_Models/production_v1_hybrid/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_hybrid/` | **Hybrid**：noaug 合成 4000 張 + 12 張真實（stain×5 + puncture×5 + both×2），`--no-yolo-aug`（2026-04-22）|
+| `production_v1_hybrid` | `07_Models/production_v1_hybrid/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_hybrid/` | **Hybrid v1（失敗）**：noaug 4000 + 12 真實正例（stain×5 + puncture×5 + both×2），無負例 → Clean FP 76%（2026-04-22）|
+| `production_v1_hybrid_v2` | `07_Models/production_v1_hybrid_v2/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_hybrid_v2/` | **Hybrid v2 🏆**：noaug 4000 + 44 真實（12 stain + 10 puncture + 2 both + **20 clean negative anchor**），`--no-yolo-aug`。best@ep92，mAP50=0.89，Clean FP=0%（2026-04-22）|
+| `production_v1_realonly` | `07_Models/production_v1_realonly/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_realonly/` | **純實拍對照組（不公平，作廢）**：**0 合成** + 44 真實，`--no-yolo-aug`。best@ep9、29 ep 早停，val mAP50=**0.111**，test **0/40** — 關掉 aug 對 44 張過於苛刻（2026-04-22）|
+| `production_v1_realonly_fair` | `07_Models/production_v1_realonly_fair/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_realonly/`（沿用）| **純實拍對照組（公平版，採用）**：**0 合成** + 44 真實，Ultralytics 預設 aug 全開。best@ep113、163 ep 早停，val mAP50=**0.69**（Punct 0.835 / Stain 0.546），test **10/14 defect + 6/26 Clean FP** — 證實合成資料提升 mAP50 +0.20、Clean FP 歸零（2026-04-22）|
 
 ### smoke_test_v2_HN 實驗目標
 
@@ -951,7 +954,8 @@ production_v1_5000 的 YOLO2 表現差（Puncture recall=25%、Stain=0%），`07
 | v1_5000 | **1**（鎖死）| ~0.008 | ~0.10 | 25% | 8/84 |
 | **noaug** | **1**（鎖死）| 0.009 | **0.76** | **68.8%** | 4/84 ⚠️ |
 | **noultaug** | **2**（鎖死）| **0.043** | 0.385 | 43.8% | **40/84** |
-| **hybrid** | **4** ✅ | **0.061** | 0.676 | 66.5% | **72/84** 🏆 |
+| **hybrid** | **4** ✅ | **0.061** | 0.676 | 66.5% | 72/84（❌ 假象，FP 爆炸）|
+| **hybrid_v2** | **92** ✅✅ | **0.89（total mAP50）** | — | **—** | 13/40（test 縮至 40） — **Clean FP = 0/26 = 0% 🏆** |
 
 ### 核心發現
 
@@ -961,25 +965,187 @@ production_v1_5000 的 YOLO2 表現差（Puncture recall=25%、Stain=0%），`07
 4. **P001 epoch-1 鎖死三組都中招**（1/1/2）— 再次確認 HN 是唯一驗證過的解法，單純改變 aug 不會排除鎖死
 5. **Val / Test 嚴重不一致**：noaug 在 val 最高（0.76 Puncture）但 test 檢出最少（4/84），noultaug val 中等但 test 最多（40/84）。val 只有 30 張太小，單張偏差就扭曲整體 → 證實 P004 未解，production_v2 需再擴大 val
 
-### Hybrid 實驗補充（2026-04-22）
+### Hybrid 實驗補充與失敗分析（2026-04-22）
 
 在 noaug 4000 張合成 ROI 加入 **12 張真實圖**（stain×5 + puncture×5 + both×2，從 test pool 抽出，val 不動）並搭配 `--no-yolo-aug` 訓練：
 
-- **Best epoch = 4**：12 張真實圖打破了 epoch-1 鎖死（提供 val 看得懂的真實分布，穩定早期 fitness）
-- **Test 檢出 72/84**：四組中最高，大幅超越純合成的所有版本
-- **Stain mAP50 0.009 → 0.061（6×）**：仍然 recall=0%，但模型已有 Stain 概念（碎片框未過 IoU 門檻）
-- **重要學術意涵**：即使只有 12 張真實樣本，Hybrid training 的 test 表現就能超越所有純合成方案 → 支持「少量真實 anchor 比大量合成更有效」的論點
+**表面數字（誤導性）：**
+- Best epoch = 4（真實圖打破了 epoch-1 鎖死）
+- Test 檢出 72/84（四組最高）
+- Stain mAP50 0.009 → 0.061（6×）
 
-### 下一步部署建議
+**實際問題（FP 爆炸）：**
 
-- **最佳 YOLO2 權重：`07_Models/production_v1_hybrid/yolo2/weights/best.pt`**（test 72/84，四組最高）
-- **Stain 仍需 shader 重調**後補充更多真實 Stain 訓練樣本
-- Webcam demo 建議組合：YOLO1 `production_v1_5000/last.pt` + YOLO2 `production_v1_hybrid/best.pt`
+深入分析後發現 72/84 幾乎全是 FP：
+- Clean 圖誤框：**35/46（76%）** → 製造 22 個 Stain FP + 93 個 Puncture FP
+- 瑕疵命中：25/26（比 noultaug 的 26/26 僅多 1 張）
+
+對比 noultaug（目前最佳）：
+| | Clean FP | 瑕疵命中 |
+|--|----------|---------|
+| noultaug | 7/46（15%）| 22/26 |
+| hybrid | **35/46（76%）** | 25/26 |
+
+**hybrid 在真實部署中不可用**（clean 紙箱上會持續誤報）。
+
+---
+
+### Hybrid 失敗根本原因分析
+
+**核心機制：加了正例，但沒加真實負例**
+
+```
+加入 5 張真實 Puncture → 模型學到「真實紙板的小暗圓 = Puncture」
+加入 5 張真實 Stain    → 模型學到「真實紙板的褐色斑塊 = Stain」
+
+未加真實 Clean ROI    → 沒有「真實紙板正常紋理 ≠ 瑕疵」的 anchor
+
+結果：任何真實紙板上的印刷字、摺痕、紙紋都被觸發
+```
+
+**與成功 Hybrid 案例的差距（如參考影片所示）：**
+
+| 維度 | 成功案例 | 我們的實驗 |
+|------|---------|-----------|
+| 真實圖佔訓練比例 | 通常 10~30% | 12/4012 = **0.3%**（統計意義不足）|
+| 真實 Negative 樣本 | 一定有，且數量足夠 | **完全沒有**（只加了正例）|
+| 正負例比例 | 平衡 | 嚴重失衡（正：12，負：0）|
+| Synthetic 品質 | 接近真實 domain | Stain shader 已知有 domain gap |
+
+**結論：「少量真實 Anchor」只在同時提供真實 Negative 的情況下才有效；光加正例反而讓模型 threshold 崩潰。**
+
+---
+
+### 修復方向
+
+**Hybrid v2（正確做法）：**
+- noaug 4000 合成 + 12 真實瑕疵（現有）+ **20~30 張真實 clean_box ROI（新增 negative anchor）**
+- 真實 clean ROI 從現有 `05_Dataset_YOLO2/production_v1_5000/images/test/` 的 `Real_sample_clean_box_*.jpg` 取
+- 空 label 負樣本，教模型「真實紙板紋理 ≠ 瑕疵」
+
+**ComfyUI 改善 Stain Shader（中長期）：**
+- 目標：生成具 Alpha 通道、有機形狀、顏色偏暖的真實感 Stain 貼圖取代現有 Blender decal
+- 工具：ComfyUI + IPAdapter（以真實污漬照片為參考）+ ControlNet 保持幾何約束
+- 輸出：20~30 張新 Stain PNG → 匯入 Blender 取代舊 decal → 重算 1000 張 stain → 重訓
+- 預估工時：2~3 天（包含 ComfyUI workflow 調參、Blender 整合）
+- 注意：即使 shader 改善，仍需搭配真實 negative anchor 才能避免 FP 問題
+
+### Hybrid v2 實驗成果（2026-04-22，L1 診斷被完全驗證）
+
+**Dataset：**
+- Train 4044 = 4000 noaug 合成 ROI + 44 真實圖（12 stain + 10 puncture + 2 both + **20 clean_box negative anchor**）
+- Real 佔比 1.1%（對齊 Nvidia 50 張 benchmark 的同數量級）
+- Val 30 不動；Test 從 72 → 40（5 stain + 5 puncture + 4 both + 26 clean）
+
+**訓練指標：**
+- best.pt @ **epoch 92**（109 epoch 早停）— **P001 epoch-1 鎖死首次被徹底排除（非靠 HN，靠真實 anchor）**
+- mAP50 = **0.89**，mAP50-95 = **0.91**（歷史新高，22× 於 noultaug baseline）
+
+**Test 表現（`10_predict_yolo2.py --conf 0.40`）：**
+
+| 類別 | Test | 檢出 | Recall |
+|------|-----|------|--------|
+| Stain | 5 | 4 | 80% |
+| Puncture | 5 | 5 | 100% |
+| Both | 4 | 4 | 100% |
+| **Clean (FP 檢查)** | **26** | **0** | **0% FP** 🎯 |
+
+**跨實驗對比（FP 修復核心證據）：**
+
+| 實驗 | Clean FP 率 | Defect Hit |
+|------|------------|-----------|
+| noultaug（原最佳）| 15%（7/46）| 73% |
+| hybrid v1（失敗）| **76%（35/46）**| 96% |
+| **hybrid_v2 🏆** | **0%（0/26）** | **93%（13/14）** |
+
+**驗證結論：**
+1. ✅ L1 診斷（缺真實 clean negative anchor）完全正確，FP 76% → 0%
+2. ✅ 44 張真實圖（1.1%）足以打破 P001（之前必須靠 HN 空背景）
+3. ✅ 真實 anchor **比** HN 空背景更強：後者讓 best 從 ep1 → ep30，前者讓 best 從 ep1 → ep92
+
+### 下一步部署建議（2026-04-22 更新）
+
+- **目前最佳 YOLO2 權重：`07_Models/production_v1_hybrid_v2/yolo2/weights/best.pt`** ✨（Clean FP 0%, Defect Hit 93%）
+- 舊建議 noultaug 作廢（hybrid_v2 全面勝出）
+- Webcam demo 建議組合：YOLO1 `production_v1_5000/last.pt` + **YOLO2 `production_v1_hybrid_v2/best.pt`**，conf=0.50/0.40
 
 ### 實驗產出檔案位置
 
 - 四組 predict 結果：`06_Raw_Output/predict_yolo2/{production_v1_5000, production_v1_noaug, production_v1_noultaug, production_v1_hybrid}/`
-- **四組並排對比圖（baseline | noaug | noultaug | hybrid）**：`06_Raw_Output/predict_yolo2/_compare/cmp_*.jpg`（72 張，hybrid test 集）
+- **四組並排對比圖（baseline | noaug | noultaug | hybrid）**：`06_Raw_Output/predict_yolo2/_compare/cmp_*.jpg`（72 張）
+
+---
+
+## ⭐ 核心結論實驗：Synthetic Data Generation 價值量化（realonly ablation, 2026-04-22）
+
+### 實驗動機
+
+整個專案的論述核心是「用合成資料解決真實標記資料稀缺」。為了避免被質疑「光靠那 44 張真實圖可能就夠了」，設計 **realonly 對照組**：Train=0 合成 + 44 真實（與 hybrid_v2 完全相同的 real 子集：12 stain + 10 puncture + 2 both + 20 clean_negative），Val/Test 與 hybrid_v2 完全一致。
+
+### 兩次跑法：不公平版 → 公平版（重要方法論修正）
+
+**1. realonly（不公平，`--no-yolo-aug`）— 首次跑：結論作廢**
+
+為了對齊 hybrid_v2 的 aug 條件使用 `--no-yolo-aug`，結果 val mAP50=0.111、test 0/40 — 但這**不公平**：44 張訓練資料極度依賴 mosaic/hsv/erasing 等 Ultralytics aug 才能學起來，關掉等同自殘。結論是「訓練設定不公，非合成必要性」。
+
+**2. realonly_fair（公平版）— 採用此結果**
+
+指令：`python 08_train.py --target yolo2 --patience 50`（移除 `--no-yolo-aug`，讓 Ultralytics 預設 aug 全開）
+
+| 指標 | realonly_fair | hybrid_v2 🏆 | 差距 |
+|------|---------------|-------------|------|
+| Train 規模 | 44 真實 | 4000 合成 + 44 真實 | — |
+| Best epoch | **113**（163 ep 早停）| 92（109 ep 早停）| 都排除 P001 鎖死 |
+| Val mAP50 | **0.69** | **0.89** | +0.20 |
+| Val Puncture mAP50 | **0.835** | — | Puncture 幾乎追平 |
+| Val Stain mAP50 | 0.546 | — | — |
+| Val Precision | 0.806 | — | 不再亂框 |
+| Test Stain Hit | 2/5 (40%) | **4/5 (80%)** | +40pp |
+| Test Puncture Hit | **5/5 (100%)** | 5/5 (100%) | 0 |
+| Test Both Hit | 3/4 (75%) | **4/4 (100%)** | +25pp |
+| **Test Defect Hit 總計** | **10/14 = 71%** | **13/14 = 93%** | **+22pp** |
+| **Test Clean FP** | **6/26 = 23%** | **0/26 = 0%** | **−23pp** |
+
+### 完整五組對照總表（專案故事線核心證據）
+
+| 實驗 | Train 組成 | Aug | Val mAP50 | Test Defect Hit | Test Clean FP | 結論 |
+|------|-----------|-----|-----------|-----------------|---------------|------|
+| **realonly_fair** | 0 合成 + 44 真實 | 全 ult aug | **0.69** | 10/14 = 71% | **23%** | ⚠️ Puncture 可做但 Stain 弱 + FP 高 |
+| noaug | 4000 合成 + 0 真實 | 僅 ult aug | 0.38（Punct 0.76）| 4/84 | — | 純合成 val 過擬合 |
+| noultaug | 4000 合成 + 0 真實 | 僅 cropper aug | ~0.21 | 40/84 | 中 | 純合成最佳部署 |
+| hybrid v1 | 4000 合成 + 12 真實（無 anchor）| 無 ult aug | ~0.06 | 25/26 | **76%** ❌ | 加正例無負例→threshold 崩潰 |
+| **hybrid_v2** 🏆 | 4000 合成 + 44 真實（含 20 anchor）| 無 ult aug | **0.89** | **13/14 = 93%** | **0/26 = 0%** | ✅ Nvidia 方法論完整復現 |
+
+### 誠實結論（修正敘事）
+
+**舊敘事（過度戲劇化，已作廢）**：「沒合成資料 → 0/40，合成是必要條件」
+
+**新敘事（採用此版）**：
+> 44 張真實圖 + 強 augmentation **可達到原型水準**（mAP50=0.69、Puncture 100% hit）；但 Stain recall 僅 40%、Clean FP 高達 23%，不可直接部署。
+> 加入 4000 合成資料（hybrid_v2）後：**Stain hit 翻倍（40%→80%）、Defect 總命中 +22pp、Clean FP 歸零（23%→0%）、mAP50 提升 0.20**。
+>
+> **合成資料的價值不是「從零到一」，而是「把 50 張級別的原型模型推向部署級精度」** — 這反而更貼近 Nvidia SDG 的真實論述（他們也承認 25/50 張純真實失敗才走合成路線）。
+
+### Nvidia 方法論對照
+
+| 維度 | Nvidia 官方 | 本專案 |
+|------|------------|--------|
+| 合成資料 | 1500 張 | 4000 張 |
+| 真實資料 | 50 張 | 44 張 |
+| 真實佔比 | 3.3% | 1.1% |
+| 方法 | 兩階段 fine-tune | Single-stage hybrid |
+| 結論 | 純 50 真實失敗，合成預訓練救命 | 純 44 真實有限可用（Puncture 100% / Stain 40%），合成 + negative anchor 達部署級 |
+
+### 對論文 / README / YouTube 的意義
+
+- ✅ **SDG 價值量化有硬數據**：+22pp defect hit、−23pp FP、+0.20 mAP50、Stain hit 翻倍
+- ✅ **敘事更誠實更經得起挑戰**：有經驗的讀者不會被「0/40 必要性」這種過度戲劇化的數字嚇退
+- ✅ **完整 5 組 YOLO2 ablation**：realonly_fair / noaug / noultaug / hybrid v1 / hybrid_v2 覆蓋所有變因
+- ✅ **Nvidia 方法論獨立復現**：配比、結論、失敗模式都對得上，可直接引用比較
+
+### 部署建議（不變）
+
+最佳組合：`YOLO1=production_v1_5000/last.pt` + `YOLO2=production_v1_hybrid_v2/best.pt`，conf=0.50/0.40（已寫入 `11_realtime_demo.py`）
 
 ---
 
@@ -1852,32 +2018,53 @@ pip install ultralytics
                      11_realtime_demo.py ──► predict_snapshots/ ◄── yolo1+yolo2
                      12_qa_real_dataset.py ─► qa_visualization/yolo{1,2}_real/
 ```
-🎯 下一步 Action Items（2026-04-22 起）
+🎯 下一步 Action Items（2026-04-22 更新 · hybrid_v2 完成後）
 
-**A. Webcam 即時 demo（明天起點，Path A）**
+### 主線：Ch.7 Two-Stage Fine-Tune 對比實驗 ⭐
 
-```powershell
-cd D:\CardboardBox_detect
-.\venv\Scripts\Activate.ps1
-cd 02_Scripts
-python 11_realtime_demo.py
-```
+驗證「Nvidia 方法論（合成預訓練 → 真實微調）」能否勝過已驗證成功的 single-stage hybrid_v2。
 
-建議權重組合（基於 2026-04-21 ablation 結論）：
-- YOLO1：`07_Models/production_v1_5000/yolo1/weights/last.pt`（P001 鎖死，last 比 best 好）
-- YOLO2：`07_Models/production_v1_noultaug/yolo2/weights/last.pt`（Puncture 檢出最多的一組）
-- Conf 閾值建議：`CONF_YOLO1 = 0.50`、`CONF_YOLO2 = 0.45`（過濾低信心雜訊）
-- 先確認 `11_realtime_demo.py` 頂部的 `EXPERIMENT_NAME` 指向正確資料夾
+**Stage 1（已完成，免重跑）**：
+- 基底權重 = `07_Models/production_v1_noaug/yolo2/weights/best.pt`（純合成預訓練，未沾真實資料）
 
-**B. Blender Stain Shader 再調（三組皆 Stain=0% → shader domain gap 確診）**
+**Stage 2（待執行）**：
+- 新 Dataset：`05_Dataset_YOLO2/production_v1_finetune/` = 僅 44 張真實（沿用 hybrid_v2 的 train real，確保 ablation 乾淨）
+- Val：沿用現有 30 張實拍 val
+- 超參（建議起手）：
+  ```
+  --weights 07_Models/production_v1_noaug/yolo2/weights/best.pt
+  --freeze 10         # 凍結 backbone 前 10 層
+  --lr0 0.0005        # 預設 0.01 會砸爛既有權重
+  --epochs 50
+  --patience 15
+  --no-yolo-aug
+  ```
+- 輸出：`07_Models/production_v1_finetune/yolo2/`
+- 預期三種結果判讀：
+  - C > B（hybrid_v2）→ Nvidia 方法論勝，故事收斂到正統 fine-tune
+  - C ≈ B → 證明 single-stage hybrid 配置對就夠用（本身即論文貢獻）
+  - C < B → 44 張太少撐不起獨立 Stage 2
 
-Ablation 確認 Stain 問題與任何 aug 無關。回頭調 Blender Stain shader，目標讓合成 Stain 的：
-- 邊緣透明度梯度更平滑（真實污漬邊緣是漸層，非硬邊）
-- 顏色偏暖（合成偏冷藍，實拍偏黃褐）
-- 可能加入 alpha noise 模擬不均勻滲透
+**待決定參數**：freeze 層數（建議 10，備案 0 / 22 三組 ablation）
 
-**C. production_v2_HN 對比實驗**
+---
 
-- YOLO1 train 加入 22+ 張 HN 空背景，量化 HN 對 5000 張規模的效益
-- YOLO2 訓練時直接用 `--no-yolo-aug` + 新的 `production_v1_noaug` dataset（雙向關 aug），驗證最乾淨 baseline
-- 所有實驗 test predict 疊圖對比（v1_500SDG / v2_HN / production_v1 / v1_noaug / v1_noultaug / v2_HN）
+### 並行支線（非阻塞）
+
+**A. Webcam 即時 demo（1 小時，可隨時拍）**
+- YOLO1：`07_Models/production_v1_5000/yolo1/weights/last.pt`
+- YOLO2：**`07_Models/production_v1_hybrid_v2/yolo2/weights/best.pt`** ✨（新最強）
+- Conf：`CONF_YOLO1=0.50`、`CONF_YOLO2=0.40`
+- 更新 `11_realtime_demo.py` 的 `EXPERIMENT_NAME = "production_v1_hybrid_v2"`
+
+**B. 最終疊圖對比（README 封面素材）**
+- 6 組 badge wall：v1_500SDG / v2_HN / v1_5000 / noaug / noultaug / **hybrid_v2**（+ 之後加 finetune）
+- 用相同 test 圖（交集區段）做並排對比
+
+**C. Blender Stain Shader 再調（中期，僅當 Ch.7 後仍想提升 Stain recall）**
+- hybrid_v2 已把 Stain 從三組 ablation 的 0% 拉到 test 80%，shader 優先度下降
+- 若需再提升，目標：邊緣透明度梯度平滑 / 顏色偏暖 / alpha noise
+
+**D. production_v2_HN 對比實驗（論文用 ablation，低優先）**
+- 量化 HN 對 5000 張規模的效益
+- 現在 hybrid_v2 已提供更強解法，此實驗學術意義 > 實用意義

@@ -1,0 +1,14 @@
+# YOLO2 Dataset — production_v1_hybrid_v2
+# = noaug 4000 合成 ROI
+#   + 24 真實瑕疵 (stain×12 + puncture×10 + both×2)
+#   + 20 真實 clean_box ROI (空 label, negative anchor) ← 修復 hybrid v1 FP 爆炸
+# 共 4044 train；real 佔比 44/4044 ≈ 1.1%（對齊 Nvidia 50 張級別）
+# 驗證集不動；test 從 72 → 40（保留疊圖分析能力）
+path: D:/CardboardBox_detect/05_Dataset_YOLO2/production_v1_hybrid_v2
+train: images/train
+val:   images/val
+test:  images/test
+nc: 2
+names:
+  - Stain
+  - Puncture
