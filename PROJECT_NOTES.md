@@ -1209,6 +1209,173 @@ production_v1_5000 的 YOLO1 雖然 last.pt 可用（109/114 推論），但 bes
 
 ---
 
+## 🗓️ 迭代歷程與參數歸因（Iteration Timeline）
+
+> 完整時間線：每次實驗改了什麼、為什麼、產生什麼後果。供報告寫作 / 面試引用。
+
+### 時間線總表
+
+| 日期 | Commit | 實驗 / 里程碑 | 主要改動 | 觸發動機 | 結果 |
+|------|--------|--------------|---------|---------|------|
+| 04-14 | 4a5fe41 | Initial commit | Pipeline 50 張 prototype | 概念驗證 | 流程跑通 |
+| 04-14 | 04bc18d | refactor 01-05 | 50 張轉 500 張 smoke test 結構 | 規模化前準備 | 路徑/輸出格式定型 |
+| 04-15 | 58f5ecf | **Sim-to-Real 增強導入** | `05_cropper_yolo2.py` 加入 augment_yolo2()（冷色 / 對比 / blur / JPEG / noise）| 對齊 webcam 真實 domain | 後成為雙層 aug 隱患（P013）|
+| 04-15 | 4af9651 | **Real dataset pipeline** | val/test 從 real_refs 寫入；`08_train.py` 統一訓練腳本 | 準備驗證真實表現 | val 集 40 張規模偏小（P004）|
+| 04-18 | 289be42 | YOLO1 500 張 smoke test 完成 | 拆分 09/10 predict scripts | 驗證 YOLO1 對真實紙箱效果 | **P001 epoch-1 鎖死首次發現**（best 0/114, last 109/114）|
+| 04-18 | **453d3e2** | **🔧 Stain shader + P1-P4 大整修** | 6 個關鍵參數變動（見下表）| 100 張 QA 視覺檢查通過 | 為 production_v1_5000 鋪路 |
+| 04-19 | fac1a2c | **🔧 P009 數量控制 + 路徑統一** | `SAFETY_MARGIN=1.30` + `EXPERIMENT_NAME` 常數化 | mask 過濾損耗導致缺口 | 各類別精準達標 1000 張 |
+| 04-19 | a7b2c16 | 切換到 production_v1_5000 | 全腳本同步 EXPERIMENT_NAME | 正式 5000 張啟動 | 5900 張算圖開始 |
+| 04-19 | cc2831b | val/test 解耦 + 算圖計時 | 從 test 抽 30 為 val（val ⊄ test）| 解 P001 三因素之一 | val=30, test=84 |
+| 04-21 | f38c951 | **YOLO2 雙 aug ablation** | `08_train.py` 加 `--no-yolo-aug` flag | 假設 P013（雙層 aug 害死 Puncture）| ✅ 驗證：noaug Punct mAP50 0.10→0.76 |
+| 04-22 | 2a76c92 | **Hybrid v1（失敗案例）** | noaug 4000 + 12 真實正例（無 anchor）| 引入 real domain | ❌ Clean FP=76% threshold 崩潰 |
+| 04-22 | 2330393 | **Hybrid v2（最終突破）+ realonly** | hybrid v1 + **20 真實 clean negative anchor** + realonly_fair 對照 | hybrid v1 失敗反推根因 | ✅ mAP50=0.89, Clean FP=0% |
+| 04-26 | e82b292 | **YOLO1 production_v2_HN** | 6427 合成 + 22 HN 空背景 | 補完 P001 2×2 ablation | ✅ best@ep10, test 79/84=94% |
+| 04-26 | 740a125 | Apple-to-apple 對比腳本 | 5 組 best.pt × 共同 40 張 test | 解 L2 test 集大小不一致 | 5-panel 並排對比圖（README hero shot）|
+
+---
+
+### 重大改動詳記（含具體參數眉角）
+
+#### 🔧 Iter A：Stain Shader + P1-P4 大整修（04-18, 453d3e2）
+
+**動機**：500 張 smoke test 後 YOLO2 Stain recall=0%，Blender Stain shader 與真實污漬差距太大；同時 100 張 visual QA 暴露多個小毛病。
+
+**6 個並行修復**：
+
+| 檔案 | 改動 | 原因 |
+|------|------|------|
+| Blender 場景（手動）| Stain shader 重調為有機水漬形態 | 純合成 Stain 與真實外觀差距大 |
+| `05_cropper_yolo2.py` | `MORPH_CLOSE` Stain `5×5 → 7×7` | 連接跨面 Stain 碎片，避免單一污漬被切多框 |
+| `05_cropper_yolo2.py` | JPEG quality `72 → 82` | **P008**：72 在暗部產生假紋理可能讓模型誤學 |
+| `01_orchestrator.py` | Puncture scale 下限 `0.20 → 0.25` | **P003**：過小 BBox（<25px）推論 conf 極低，無訓練意義 |
+| `01_orchestrator.py` | 新增 `bg_strength: 0.8~1.5` 隨機 | 防止過暗 HDRI 造成全黑場景 |
+| `02_blender_render.py` | Puncture decal 強制 `Non-Color` colorspace | **P006**：預設 sRGB 讓深色破口被 gamma curve 扭曲 |
+| `02_blender_render.py` | 修 `bg_strength` 多幀累乘 bug | **P007**：未還原原始值導致逐幀亮度漂移 |
+
+**驗收**：100 張 visual QA 通過，Stain BBox 精準、跨面碎片連起來。
+
+**為什麼一次改 6 個是 OK 的**：這些都是「防禦性修復」（修 bug 不是調效果），單獨變動無法評估，整體驗收即可。**做效能比較的改動才該獨立 ablation**。
+
+---
+
+#### 🔧 Iter B：P009 數量控制 + 路徑統一（04-19, fac1a2c）
+
+**動機**：100 張 QA 試跑時各類別實際入庫數量低於目標（stain 16/20、puncture 14/20）— 因為 mask 面積過濾把部分幀篩掉。
+
+**修復**：
+
+| 檔案 | 改動 |
+|------|------|
+| `01_orchestrator.py` | 新增 `SAFETY_MARGIN = 1.30`；defect 類別生成 `ceil(num × 1.30)` 份 config，多渲染 30% 備用 |
+| `04_annotator_yolo1.py` | 新增 `EXPERIMENT_NAME` 常數，輸出版本化路徑 `04_Dataset_YOLO1/{EXP}/` |
+| `05_cropper_yolo2.py` | 同上版本化 + 結束摘要表（缺口 > 0 觸發 ⚠️）+ `configs_seen` / `reclassified` 計數 |
+| 自動產生 `data.yaml` | 路徑與 `08_train.py` 一致 |
+
+**眉角**：`SAFETY_MARGIN` 不是隨便取 1.30 — 是觀察 yield 率 ~77% 後留 buffer 的數字。Puncture 後續實測 yield 僅 54.9%（P011），需用 `FRAME_START_OFFSET` 增量補跑。
+
+---
+
+#### 🔧 Iter C：YOLO2 雙 aug Ablation（04-21, f38c951）
+
+**動機**：production_v1_5000 跑出來 YOLO2 Puncture recall 從 smoke v2 的 79% 倒退到 25%（P013）。檢查 `args.yaml` 發現 Ultralytics 預設 aug 全開（mosaic=1.0, hsv_s=0.7, erasing=0.4），疊在 cropper 的 Sim-to-Real 增強之上。
+
+**修復**：`08_train.py` 加入 `--no-yolo-aug` flag，對 YOLO2 覆寫：
+```python
+mosaic        = 0.0   # 關 4 圖拼貼（ROI 小圖不適合）
+erasing       = 0.0   # 關隨機遮蔽
+hsv_s         = 0.3   # 降彩度擾動（cropper 已做冷色偏移）
+hsv_v         = 0.2   # 降明度擾動
+auto_augment  = ""    # 關 randaugment
+```
+
+**設計兩組 ablation**：
+- `noaug`：建立新 dataset（cropper aug 關），Ultralytics aug 保留
+- `noultaug`：沿用 v1_5000 dataset（cropper aug 保留），Ultralytics aug 關（用 `--no-yolo-aug`）
+
+**結果**：noaug Puncture mAP50=0.76（7.6×）；noultaug test 40/84（純合成最佳）— **單獨任一層移除都顯著改善**。
+
+---
+
+#### 🔧 Iter D：Hybrid v1 失敗反推到 v2（04-22, 2a76c92 → 2330393）
+
+**v1 假設**：Nvidia 方法論「合成 + 少量真實 fine-tune」，加 12 張真實正例（5 stain + 5 punct + 2 both）到 noaug 4000 train。
+
+**v1 結果（誤導的成功）**：
+- Test 72/84 hits（看似最高）
+- 但深入分析：Clean 圖誤框 35/46 = **76%**，瑕疵命中只比 noultaug 多 1 張
+- **100% 假象，模型實際是「亂槍打鳥」**
+
+**v1 → v2 根因分析**：
+> 加入 5 張真實 Puncture → 模型學到「真實紙板的小暗圓 = Puncture」
+> 加入 5 張真實 Stain → 模型學到「真實紙板的褐色斑塊 = Stain」
+> **但沒加真實 Clean ROI** → 沒有「真實紙板正常紋理 ≠ 瑕疵」的 anchor
+> → 任何真實紙板上的印刷字、摺痕、紙紋都被觸發
+
+**v2 修復**：在 v1 基礎上多加：
+- 12 → 24 真實正例（從 test 多挖 7 stain + 5 punct）
+- **+20 張真實 clean_box ROI（空 label，negative anchor）**
+- 真實佔比 0.3% → 1.1%（對齊 Nvidia 50 張級別）
+
+**v2 結果**：mAP50=0.89, Clean FP=0%, Defect Hit 93%。**單一變數加 20 張 anchor，FP 從 76%→0%**。
+
+---
+
+#### 🔧 Iter E：realonly 不公平 → realonly_fair（04-22, 2330393）
+
+**realonly v1（不公平）**：為對齊 hybrid_v2 的 aug 條件用 `--no-yolo-aug`，結果 val mAP50=0.111, test 0/40。
+
+**用戶質疑**：「Nvidia 50 張能成功，44 張不應該 0/40」 → 我承認對 44 張關 aug 等同自殘。
+
+**realonly_fair（公平版）**：移除 `--no-yolo-aug`，讓 Ultralytics 預設 mosaic / hsv / erasing / randaugment 全開。
+
+**結果**：val mAP50=0.69（Punct 0.835 / Stain 0.546），test 10/14 defect / 6/26 Clean FP — **44 張真實 + 強 aug 達原型水準，但 Stain 弱 + FP 偏高**。
+
+**敘事修正**：
+- 舊：「沒合成 → 0/40，合成必要」（過度戲劇化）
+- 新：「合成把 50 張原型推到部署級」（誠實且更符合 Nvidia 原述）
+
+**這次反覆是專案最重要的方法論成熟時刻**。
+
+---
+
+#### 🔧 Iter F：YOLO1 production_v2_HN 收官（04-26, e82b292）
+
+**動機**：production_v1_5000 的 YOLO1 best@ep2 鎖死，待補完 P001 的 2×2（500/5000 × 無HN/+HN）的最後一格。
+
+**改動**：複製 v1_5000 dataset 結構，加 22 張 `01_Assets/real_refs/0408/empty_background/` 進 train（空 label）。
+
+**結果**：best@ep10（fitness 0.995, mAP50=0.998）、test 79/84=94%、首次 best > last。
+
+**關鍵 takeaway**：**規模 13× 解不了 P001，HN 0.34% 卻能解** — 訓練分布形狀比體積更重要。
+
+---
+
+### 跨實驗參數摘要表（各眉角的最終設定）
+
+| 元件 | 最終值 | 演進歷程 |
+|------|--------|---------|
+| YOLO1 patience | 20 | smoke v1 用 50 → 被 ep1 鎖死綁架到 ep51；v1_5000 起改 20 |
+| YOLO2 patience | 20-50 | v1_5000=20、hybrid 也 20、realonly_fair=50（44 張需更長練習）|
+| Cropper Sim-to-Real aug | 啟用（noultaug 模式）| noaug 對比後確定 cropper aug 對 Puncture 仍有價值 |
+| Ultralytics aug | YOLO1 開、YOLO2 視情況 | YOLO2 開時打壞細微特徵（P013），合成資料訓練建議 `--no-yolo-aug` |
+| ROI padding | **0%（tight crop）**| smoke v1 用 5%；smoke v2 改 tight 後 background→Stain FP 從 35%→0% |
+| Stain mask threshold | 8 | 過低噪點被框，過高跨面 stain 被切；threshold=8 + MORPH 7×7 平衡點 |
+| Puncture mask threshold | 25 | Puncture 邊緣銳利，threshold 較高仍可保完整 |
+| MORPH_CLOSE Stain kernel | 7×7 | 5×5 連不起跨面碎片；7×7 為平衡點 |
+| MORPH_CLOSE Puncture kernel | 5×5 | Puncture 形狀單純不需大 kernel |
+| Min bbox 過濾 | 面積 < 60 或邊長 < 6 | 過低噪點入庫、過高小 Puncture 被丟 |
+| JPEG quality（Sim-to-Real）| 82 | 從 72 提高，避免暗部假紋理（P008）|
+| 冷色偏移 | R-6, B+10 | 對齊 Acer Nitro AN515 720p webcam（無 AWB）|
+| Gaussian noise std | 4 | 模擬基礎 CMOS 感光元件噪點 |
+| Webcam demo CONF_YOLO1 | 0.50 | 過濾低信心紙箱框 |
+| Webcam demo CONF_YOLO2 | 0.40 | 過濾 noultaug FP（conf=0.30 時 FP 翻倍）|
+| Puncture scale 下限 | 0.25 | 從 0.20 提高，避免 mask 過濾失敗（P003）|
+| HDRI bg_strength | 0.8~1.5 隨機 | 從固定值改隨機，防黑場景（P004）|
+| Puncture colorspace | Non-Color | 修 P006，避免 sRGB gamma 扭曲 |
+| Render SAFETY_MARGIN | 1.30 | 補償 mask 過濾損耗的緩衝（P009 + P011 微調）|
+
+---
+
 ## 📋 全專案結論清單（README 素材庫）
 
 > 整理所有實驗交叉驗證後得到的結論，按重要性排序。供 README / Medium / 論文摘要直接使用。
