@@ -1209,6 +1209,165 @@ production_v1_5000 的 YOLO1 雖然 last.pt 可用（109/114 推論），但 bes
 
 ---
 
+## 📋 全專案結論清單（README 素材庫）
+
+> 整理所有實驗交叉驗證後得到的結論，按重要性排序。供 README / Medium / 論文摘要直接使用。
+
+### 主結論（README 三大發現）
+
+**1. 真實 Negative Anchor 是 hybrid 成敗關鍵（不是正例多寡）**
+- hybrid v1（4000 合成 + 12 真實正例，無 anchor）→ Clean FP **76%**（threshold 崩潰）
+- hybrid_v2（4000 合成 + 12 正例 + **20 真實 clean anchor**）→ Clean FP **0%**
+- 差別只有 20 張 clean ROI，效果從「不可部署」到「生產級」
+- **業界 SDG 教學少提此細節，但決定 hybrid 能否部署**
+
+**2. P001 epoch-early 鎖死的根本解法是「擾動 val 分布」，不是資料量**
+- 4 組 YOLO1 + 5 組 YOLO2 對照：500→6427 張（13×）解不了；22 張 HN（0.34%）解
+- HN 是規模無關的解；資料量擴大無效
+- 一句話：**「best.pt 不可用時，先加 HN，不要加資料」**
+
+**3. SDG 的價值是「把原型推向部署級」，不是「從零到一」**
+- 純實拍 44 張（realonly_fair）：mAP50=0.69，Defect 71%，Clean FP 23% — **原型可用**
+- 加 4000 合成（hybrid_v2）：mAP50=0.89，Defect 93%，Clean FP 0% — **部署級**
+- 量化效益：+22pp defect、−23pp FP、+0.20 mAP50、Stain hit 翻倍
+
+### 次級結論（Medium 長文 / 論文 insights）
+
+**4. 雙層 augmentation 疊加會打壞細微特徵**
+- Pipeline aug + Ultralytics aug 雙層 → val Puncture mAP50 **0.10**
+- 任一層拿掉 → 0.385 / **0.76**（最高 7.6×）
+- **多數 SDG 教學忽略「pipeline 內已有 aug 時應關掉框架預設 aug」這層**
+
+**5. Sim-to-Real gap 不均勻分布於不同瑕疵類型**
+- **Puncture（圓形深色破口）**：純合成可達 79% recall — shader 能表達好的特徵
+- **Stain（半透明色塊）**：純合成 0% recall — shader 表達力不足
+- **結論不是「合成有用 vs 沒用」，是「哪些瑕疵適合純合成取決於 shader 對該特徵的可表達性」**
+- 工程啟示：先做 Stain/Puncture-like 的 shader 可表達性盤點，再決定資料策略
+
+**6. 訓練分布形狀 > 訓練資料體積**
+- 500→6427 張（13×）解不了 P001
+- 22 張 HN（0.34% 佔比）卻能解
+- 對照組：500 + 22 HN（4.4% HN 佔比）已解；5000 + 0 HN 仍未解
+- **「擾動分布」比「加大訓練量」更有效率**
+
+**7. Real domain anchor 比 cross-domain HN 更強（hybrid 比純 HN 升一級）**
+- HN（real empty background）：YOLO1 best epoch 1→30
+- Real anchor（real clean cardboard ROI）：YOLO2 best epoch 1→92（更晚才停）
+- 兩者都解 P001，但 real anchor 因為與 train 分布更接近，效果更深
+
+### 工程經驗結論
+
+**8. 部署優先用 last.pt（除非 best.pt 已驗證不被 P001 鎖死）**
+- 8 組無 HN/anchor 實驗：best.pt 全部不可用
+- 3 組 + HN/anchor 實驗：best.pt 終於可用（且優於 last.pt）
+
+**9. 5% padding 在 ROI cropping 中可能害多於利**
+- v1 加 padding 引入紙箱邊緣 + 地面紋理 → background→Stain FP=35%
+- v2 改 tight crop（無 padding）→ background→Stain FP=0%
+- 教訓：訓練/推論 ROI 分布應嚴格鏡像，padding 增加 domain gap
+
+**10. mask-to-bbox 過濾雷區**
+- Stain mask threshold 過低 → 噪點被框（碎片化）
+- threshold 過高 → 跨面 stain 被切
+- `MORPH_CLOSE` kernel 太小無法連接跨面碎片，太大則框過大
+- 各類別需獨立調參（Stain 7×7 / Puncture 5×5）
+
+---
+
+## ⚠️ 計畫弱點清單（Limitations，README 必揭露）
+
+> 反 challenge 的關鍵：先承認 limitations 比讓 reviewer 挑出來高明 10 倍。
+> 以下按嚴重度分類，務必寫進 README 的 Limitations 章節。
+
+### 🔴 Critical（必承認）
+
+**L1. Val 集只有 30 張，統計上不穩定**
+- mAP 對單張表現極敏感
+- noaug 的 val Puncture mAP50=0.76 卻 test 4/84，嚴重 val/test 不一致
+- 學術 reviewer 會直接指出 "30-image val is statistically meaningless"
+
+**L2. 不同實驗的 test 集大小不一致**
+- baseline / noaug / noultaug：test = 84
+- hybrid v1：test = 72（從 84 移 12 真實正例到 train）
+- hybrid_v2 / realonly_fair：test = 40（從 84 移 44 真實圖到 train）
+- **不同 test set 規模做數字對比有 apples-to-oranges 風險**
+- **解決**：用 5 組 test 集的交集（= 40 張，恰好是 hybrid_v2/realonly 的 test 集）重新跑所有 best.pt，得到嚴格對齊的 apple-to-apple 對比 ↓
+
+### Apple-to-Apple 對比（5 組 best.pt × 共同 40 張 test）
+
+40 張交集組成：14 defect（5 stain + 5 punct + 4 both）+ 26 clean
+
+`02_Scripts/_compare_intersection_yolo2.py` 一次性對比腳本，輸出 5-panel 並排到
+`06_Raw_Output/predict_yolo2/_compare_intersection_40/`（40 張）。
+
+| 實驗 | Defect Hit | Clean FP | Verdict |
+|------|-----------|----------|---------|
+| realonly_fair | 10/14 = 71% | 6/26 = 23% | 可用但 FP 偏高 |
+| noaug | **0/14 = 0%** | 0/26 = 0% | ⚠️ 純合成 + 雙層 aug + val 過擬合 → 模型完全不 fire |
+| **noultaug** | **12/14 = 86%** | **2/26 = 8%** | ✅ 純合成最佳，可作為 SDG 真實基線 |
+| hybrid v1 | 14/14 = 100% | **16/26 = 62%** | ❌ 100% recall 是假象，FP 爆炸不可部署 |
+| **hybrid_v2** 🏆 | **13/14 = 93%** | **0/26 = 0%** | ✅ 唯一同時通過「高 hit + 低 FP」的模型 |
+
+**Apple-to-apple 修正後的關鍵更新：**
+- 之前在 84 張上 noultaug 寫「40/84 = 48%」是因為 84 張中有 30 張是 hybrid_v2 train 用過的 anchor + 真實正例（noultaug 從沒見過、實際很難）
+- 在交集 40 張（noultaug 也沒見過）上實測 86% — **純合成的真實能力比之前估計的高得多**
+- 但 noultaug 的 8% Clean FP > hybrid_v2 的 0% — **hybrid 的價值仍清楚展現**
+
+**這就是 L2 的解法：對所有比對改用 40 張交集的數字，避免 apples-to-oranges 質疑。**
+
+**L3. 沒有 multiple seeds 平均**
+- 單 seed 結果可能有 ±0.05 mAP 隨機性雜訊
+- 學術界要求 3-5 seed 平均才能宣告差異顯著
+- hybrid_v2 vs noultaug 從 0.21→0.89 看似巨大，但無 confidence interval
+
+**L4. 缺乏統計顯著性檢定**
+- 所有實驗對比都是 point estimate
+- 沒有 t-test / bootstrap CI / p-value
+- 需 Future Work 補做
+
+### 🟡 Significant（可在 Future Work 帶過）
+
+**L5. 沒做跨 domain 驗證**
+- 訓練 + 測試都是同一台 webcam（Acer Nitro AN515 720p）+ 同一批紙箱
+- 換相機品牌 / 紙箱類型表現未知
+- Sim-to-Real 結論在 cross-device 上是否成立未驗證
+
+**L6. 單一架構（YOLOv8n），未測 v8s/v8m/v8l**
+- 結論可能對小模型敏感
+- "你的結論在 YOLOv8s 上還成立嗎" 是合理 challenge
+
+**L7. Ch.7 Two-Stage Fine-Tune 沒做**
+- Nvidia 官方推薦方法（合成預訓練 → freeze + low-LR 真實 FT）
+- 本專案用 single-stage hybrid 達到 0.89，**未驗證是否劣於 / 等同 / 優於 two-stage**
+- Reviewer 會問「為什麼選 single-stage hybrid 而非 Nvidia 兩階段」
+
+**L8. Augmentation 參數憑直覺，未做敏感度 sweep**
+- 冷色偏移（R-6, B+10）/ JPEG quality 82 / GaussianBlur ksize=3 / noise std=4
+- 都沒做 grid search 證明是最佳值
+- 可能 0.89 還能更高，但沒探到
+
+### 🟢 Minor（可寫可不寫）
+
+**L9. Stain shader 沒從根本解決，靠 anchor 救場**
+- 三組純合成 Stain recall = 0%，加 12 張真實 anchor 才達 80%
+- 暴露合成資料對「半透明有機紋理」的能力上限
+- 解法在 ComfyUI / Diffusion-augmented 方向，本研究未探
+
+**L10. 沒測 deployment metrics**
+- 推論延遲（FPS）、模型大小（MB）、GPU 記憶體佔用都沒記錄
+- 工業面試官在意此數據（特別是 edge AI 職位）
+
+### 防禦話術範本（求職/論文可直接用）
+
+> 「Val/Test 集小是這個專案最大限制；30/84 的數據量讓單張結果產生較大方差。
+> 我選擇接受這個取捨而非花時間蒐集更多真實資料，因為本研究的核心問題是
+> 『合成資料能多大程度替代真實資料』，而非建立 production benchmark。
+> Future work 包含 multi-seed 平均、跨相機驗證、以及 YOLOv8s/m 架構 sensitivity。」
+
+主動講出 limitations 會讓你從「沒做完」變成「方法論成熟」。Reviewer 最怕看到沒意識到自己 limitation 的 candidate。
+
+---
+
 ## 目前進度（截至 2026-04-21，YOLO2 aug ablation 完成，下一步 Webcam demo）
 
 ### 流水線腳本
