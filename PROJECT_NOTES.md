@@ -646,6 +646,7 @@ YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 data → 05_Dataset_YOLO2/{YOLO2
 | `production_v1_hybrid_v2` | `07_Models/production_v1_hybrid_v2/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_hybrid_v2/` | **Hybrid v2 🏆**：noaug 4000 + 44 真實（12 stain + 10 puncture + 2 both + **20 clean negative anchor**），`--no-yolo-aug`。best@ep92，mAP50=0.89，Clean FP=0%（2026-04-22）|
 | `production_v1_realonly` | `07_Models/production_v1_realonly/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_realonly/` | **純實拍對照組（不公平，作廢）**：**0 合成** + 44 真實，`--no-yolo-aug`。best@ep9、29 ep 早停，val mAP50=**0.111**，test **0/40** — 關掉 aug 對 44 張過於苛刻（2026-04-22）|
 | `production_v1_realonly_fair` | `07_Models/production_v1_realonly_fair/yolo2/` | （沿用 v1_5000）| `05_Dataset_YOLO2/production_v1_realonly/`（沿用）| **純實拍對照組（公平版，採用）**：**0 合成** + 44 真實，Ultralytics 預設 aug 全開。best@ep113、163 ep 早停，val mAP50=**0.69**（Punct 0.835 / Stain 0.546），test **10/14 defect + 6/26 Clean FP** — 證實合成資料提升 mAP50 +0.20、Clean FP 歸零（2026-04-22）|
+| `production_v2_HN` 🏆 | `07_Models/production_v2_HN/yolo1/` | `04_Dataset_YOLO1/production_v2_HN/` | （沿用 v1_5000）| **YOLO1 + HN 5000 規模對照（完成 P001 三段 ablation）**：6427 合成 + 22 真實 HN 空背景，`--patience 20`。best@**ep10**（fitness 0.995, mAP50=**0.998**），33 ep 早停，test **best.pt 79/84 = 94%**（first time best > last）— 證實 HN 在 5000+ 規模仍能排除 P001 epoch-early 鎖死（2026-04-22）|
 
 ### smoke_test_v2_HN 實驗目標
 
@@ -1145,7 +1146,66 @@ production_v1_5000 的 YOLO2 表現差（Puncture recall=25%、Stain=0%），`07
 
 ### 部署建議（不變）
 
-最佳組合：`YOLO1=production_v1_5000/last.pt` + `YOLO2=production_v1_hybrid_v2/best.pt`，conf=0.50/0.40（已寫入 `11_realtime_demo.py`）
+~~最佳組合：`YOLO1=production_v1_5000/last.pt` + `YOLO2=production_v1_hybrid_v2/best.pt`~~（過時，2026-04-22 升級）
+
+**最終最佳組合（2026-04-22）**：`YOLO1=production_v2_HN/best.pt` + `YOLO2=production_v1_hybrid_v2/best.pt`，conf=0.50/0.40
+
+---
+
+## ⭐ YOLO1 production_v2_HN 結果小結（2026-04-22，研究全部收官）
+
+### 實驗動機
+
+production_v1_5000 的 YOLO1 雖然 last.pt 可用（109/114 推論），但 best.pt 被 epoch 2 鎖死（P012）。需驗證「**HN 在 5000+ 規模是否仍能排除 P001**」以完成 P001 的 2×2 ablation：
+- 500 張 / 無 HN：smoke_test_v1（鎖死 ep1）
+- 500 張 / +HN：smoke_test_v2_HN（排除 ep30）
+- 5000 張 / 無 HN：production_v1_5000（鎖死 ep2）
+- **5000 張 / +HN：production_v2_HN ← 本次補完**
+
+### Dataset 規格
+
+| Split | 來源 | 張數 |
+|-------|------|------|
+| Train | 6427 合成 + **22 真實 HN 空背景**（空 label）| **6449** |
+| Val | 與 v1_5000 相同 | 30 |
+| Test | 與 v1_5000 相同 | 84 |
+
+訓練指令：`python 08_train.py --target yolo1 --patience 20`
+
+### 訓練結果（**P001 完整排除**）
+
+| 指標 | v1_5000（無 HN）| **v2_HN（+ 22 HN）** |
+|------|----------------|---------------------|
+| Best epoch | **2** 🔒（鎖死）| **10** ✅（排除）|
+| 訓練停止 | 22 ep | 33 ep |
+| Best fitness | ~0.95 | **0.995** |
+| Val mAP50 (best) | — | **0.998** |
+| Val mAP50-95 (best) | — | **0.948** |
+| Test (best.pt) | 偏 COCO pretrain，多檢出但框鬆 | **79/84 = 94%** ✨ |
+| Test (last.pt) | 109/114（best 鎖死，部署優先 last）| 75/84 = 89% |
+
+**首次出現 best.pt > last.pt** — 三組 YOLO1 ablation 的最終封印。
+
+### 三段 P001 ablation 完整對齊
+
+| 規模 | 無 HN | +HN | HN 解 P001 |
+|------|------|-----|-----------|
+| 500 張 | best=ep1 🔒 | best=ep30 ✅ | ✅ 確認 |
+| **5000+ 張** | best=ep2 🔒 | **best=ep10 ✅** | ✅ 確認（規模無關）|
+
+**結論**：P001 的根本解法是「擾動 val 分布」(HN / negative anchor)，不是擴大資料量。資料量從 500→6427（13×）無法排除鎖死，22 張 HN（0.34%）卻能排除。**HN 是規模無關的解**。
+
+### 部署影響
+
+- **舊**：`YOLO1 = production_v1_5000/last.pt`（best 鎖死，被迫用 last）
+- **新**：`YOLO1 = production_v2_HN/best.pt`（94% test recall，best > last）
+- 待更新：`11_realtime_demo.py` 的 `YOLO1_EXP` 從 `production_v1_5000` → `production_v2_HN`
+
+### 對論文 / README 的意義
+
+- ✅ **P001 章節有了 2×2 完整 ablation**，無漏洞
+- ✅ **HN 解 P001 規模無關**這個結論非常乾淨，可獨立成 README 三大發現之一
+- ✅ **整個專案研究實驗 100% 收官**，主線三條結論（P001 / 雙層 aug / negative anchor）全部交叉驗證
 
 ---
 

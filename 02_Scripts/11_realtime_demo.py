@@ -38,9 +38,9 @@ if hasattr(sys.stderr, 'reconfigure'):
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
-YOLO1_EXP = "production_v1_5000"      # YOLO1 模型來源實驗
-YOLO2_EXP = "production_v1_hybrid_v2"  # YOLO2 模型來源實驗（最佳 FP/TP 平衡）
-DEFAULT_YOLO1 = os.path.join(PROJECT_ROOT, "07_Models", YOLO1_EXP, "yolo1", "weights", "last.pt")
+YOLO1_EXP = "production_v2_HN"          # YOLO1 模型（含 22 HN，best.pt 已排除 P001）
+YOLO2_EXP = "production_v1_hybrid_v2"   # YOLO2 模型（最佳 FP/TP 平衡）
+DEFAULT_YOLO1 = os.path.join(PROJECT_ROOT, "07_Models", YOLO1_EXP, "yolo1", "weights", "best.pt")
 DEFAULT_YOLO2 = os.path.join(PROJECT_ROOT, "07_Models", YOLO2_EXP, "yolo2", "weights", "best.pt")
 SNAPSHOT_DIR  = os.path.join(PROJECT_ROOT, "06_Raw_Output", "predict_snapshots")
 

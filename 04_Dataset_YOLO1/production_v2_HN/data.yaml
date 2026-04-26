@@ -1,0 +1,11 @@
+# YOLO1 Dataset — production_v2_HN
+# = production_v1_5000 (6427 合成) + 22 真實空背景 HN（class 0 = The_Box，空 label）
+# 對照 v1_5000：驗證 HN 在 5000+ 規模下能否排除 P001 epoch-early 鎖死
+# Val/Test 與 v1_5000 完全一致（30 / 84）確保可比性
+path: D:/CardboardBox_detect/04_Dataset_YOLO1/production_v2_HN
+train: images/train
+val:   images/val
+test:  images/test
+nc: 1
+names:
+  - The_Box

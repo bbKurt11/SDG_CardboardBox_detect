@@ -28,9 +28,9 @@ SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 # ── 每次新實驗只改這三行 ─────────────────────────────────
-EXPERIMENT_NAME  = "production_v1_realonly_fair"  # 模型輸出資料夾
-YOLO1_DATA_EXP   = "production_v1_5000"           # YOLO1 使用的 dataset 版本
-YOLO2_DATA_EXP   = "production_v1_realonly"       # YOLO2 使用的 dataset 版本（沿用）
+EXPERIMENT_NAME  = "production_v2_HN"     # 模型輸出資料夾
+YOLO1_DATA_EXP   = "production_v2_HN"     # YOLO1 使用的 dataset 版本（含 22 HN 空背景）
+YOLO2_DATA_EXP   = "production_v1_5000"   # YOLO2 不動（這次只測 YOLO1）
 # ──────────────────────────────────────────────────────────
 
 CONFIGS = {
