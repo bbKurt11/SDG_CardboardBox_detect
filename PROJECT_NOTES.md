@@ -62,7 +62,7 @@ CardboardBox_detect/
 │   ├── 00_scene_health_check.py            # Blender 場景健檢，輸出 scene_spec.md / .json
 │   ├── 01_orchestrator.py                  # 劇本生成器：輸出 JSON 到 06_Raw_Output/configs/
 │   ├── 02_blender_render.py                # Blender 內部腳本：三 Pass 算圖 + Mask 輸出
-│   ├── 03_watchdog.py                      # 外部守衛：驗證 configs → 啟動 Blender → 自動重啟
+│   ├── 03_render_operator.py                      # 外部守衛：驗證 configs → 啟動 Blender → 自動重啟
 │   ├── 04_annotator_yolo1.py               # Box Mask → YOLO1 全圖 BBox labels + QA 視覺化（無增強）
 │   ├── 05_cropper_yolo2.py                 # 裁切紙箱 ROI → 增強 → YOLO2 labels + QA 視覺化
 │   ├── 06_build_dataset.py                 # (已部分取代) val/test 實拍圖現由內嵌腳本直接處理
@@ -207,7 +207,7 @@ JSON 欄位結構（須與 `02_blender_render.py` 完全對齊）：
 
 ### 02_blender_render.py
 
-Blender 內部腳本，由 `03_watchdog.py` 透過 `-b --python` 啟動。每幀三個 Pass：
+Blender 內部腳本，由 `03_render_operator.py` 透過 `-b --python` 啟動。每幀三個 Pass：
 
 | Pass | 目的 | samples | Denoising | 輸出 |
 |------|------|---------|-----------|------|
@@ -225,9 +225,9 @@ Blender 內部腳本，由 `03_watchdog.py` 透過 `-b --python` 啟動。每幀
 
 ---
 
-### 03_watchdog.py
+### 03_render_operator.py
 
-單一入口，`python 03_watchdog.py` 啟動整個流水線。
+單一入口，`python 03_render_operator.py` 啟動整個流水線。
 
 流程：
 1. `configs_are_valid()` 驗證 JSON 格式（含 box/camera.radius/environment.ground/frame_id 為字串）
@@ -243,7 +243,7 @@ TIMING_LOG      = "06_Raw_Output/render_timing.json"  # 計時記錄檔
 
 **計時機制（2026-04-19 加入）：**
 
-- `init_timing(start_count)` — watchdog 啟動時呼叫，將起始時間與張數寫入 `render_timing.json`；若檔案已存在（斷點續跑）則直接載入，保留原始起點。
+- `init_timing(start_count)` — render operator 啟動時呼叫，將起始時間與張數寫入 `render_timing.json`；若檔案已存在（斷點續跑）則直接載入，保留原始起點。
 - `finalize_timing(record, final_count)` — 達到 `TOTAL_TARGET` 時呼叫，寫入結束時間並印出摘要：
 
 ```
@@ -258,7 +258,7 @@ TIMING_LOG      = "06_Raw_Output/render_timing.json"  # 計時記錄檔
 ==================================================
 ```
 
-> **新實驗時**：刪除 `render_timing.json`，watchdog 下次啟動時自動建立新記錄。
+> **新實驗時**：刪除 `render_timing.json`，render operator 下次啟動時自動建立新記錄。
 > **production_v1_5000 手動起點**：11:30 AM（2026-04-19），已預先寫入 `render_timing.json`。
 
 ---
@@ -724,7 +724,7 @@ YOLO2_DATA_EXP   = "smoke_test_v2_HN"   # YOLO2 data → 05_Dataset_YOLO2/{YOLO2
 
 首次跑 `05_cropper_yolo2.py` 時 puncture_only 缺口 286 張（yield 714/1300 = 54.9%）。透過在 orchestrator 加入 `FRAME_START_OFFSET` 機制補跑 550 張 puncture_only（train_5900~train_6449），渲染完成後重跑 cropper 填滿缺口。最終 5900 + 550 = 6450 張原始算圖，YOLO2 四類全部達標 1000/1000/1000/1000。
 
-> 補跑完 orchestrator / watchdog 的常數已還原為正式版設定（`DISTRIBUTION` 5000 分配、`SAFETY_MARGIN=1.30`、`FRAME_START_OFFSET=0`、`TOTAL_TARGET=5900`）。
+> 補跑完 orchestrator / render operator 的常數已還原為正式版設定（`DISTRIBUTION` 5000 分配、`SAFETY_MARGIN=1.30`、`FRAME_START_OFFSET=0`、`TOTAL_TARGET=5900`）。
 
 > val/test 解耦已於 2026-04-19 完成（val ⊄ test 已驗證，重疊=0）。data.yaml 已建立。
 
@@ -1544,7 +1544,7 @@ auto_augment  = ""    # 關 randaugment
 | 00_scene_health_check.py | **✅ 完成** |
 | 01_orchestrator.py | **✅ 完成（production_v1_5000 設定：DISTRIBUTION 5000 張 + SAFETY_MARGIN 1.30）** |
 | 02_blender_render.py | **✅ 完成（三 Pass，640×640）** |
-| 03_watchdog.py | **✅ 完成（含 config 驗證、UTF-8 fix）** |
+| 03_render_operator.py | **✅ 完成（含 config 驗證、UTF-8 fix）** |
 | 04_annotator_yolo1.py | **✅ 完成（無增強，備份至 images_ready/yolo1）** |
 | 05_cropper_yolo2.py | **✅ 完成（findNonZero 跨面修復 + Sim-to-Real 增強 + 備份，padding 停用）** |
 | 06_build_dataset.py | **⚠️ 已部分取代**（val/test 實拍圖已由內嵌腳本直接寫入，原腳本邏輯保留備用）|
@@ -1654,7 +1654,7 @@ auto_augment  = ""    # 關 randaugment
 DISTRIBUTION = {"clean": 2000, "stain_only": 1000, "puncture_only": 1000, "both": 1000}
 SAFETY_MARGIN = 1.30   # 實際算圖 5900 張
 
-# 03_watchdog.py
+# 03_render_operator.py
 TOTAL_TARGET = 5900
 
 # 05_cropper_yolo2.py
@@ -1669,7 +1669,7 @@ cd D:\CardboardBox_detect
 cd 02_Scripts
 
 # Step 1：Blender 渲染（斷點續傳，約數小時）
-python 03_watchdog.py    # configs 不存在時自動重跑 01_orchestrator.py
+python 03_render_operator.py    # configs 不存在時自動重跑 01_orchestrator.py
 
 # Step 2：標注與裁切（渲染完成後）
 python 04_annotator_yolo1.py     # → 04_Dataset_YOLO1/production_v1_5000/
@@ -1736,7 +1736,7 @@ YOLO1 + YOLO2 各自的 production_v1_5000 val/test images + labels 已複製完
 - mask 面積太小（`dw*dh < 60` 或邊長 `< 6px`）被過濾丟棄
 - Blender 幀的 mask 完全空白（背景渲染失敗）
 
-**因應方式**：結束時看摘要表，若有 ⚠️ 則提高 `01_orchestrator.py` 的 `SAFETY_MARGIN`（例如 1.30→1.50），清空 `06_Raw_Output/configs/`，重跑 `03_watchdog.py` + `05_cropper_yolo2.py`。
+**因應方式**：結束時看摘要表，若有 ⚠️ 則提高 `01_orchestrator.py` 的 `SAFETY_MARGIN`（例如 1.30→1.50），清空 `06_Raw_Output/configs/`，重跑 `03_render_operator.py` + `05_cropper_yolo2.py`。
 
 ---
 
@@ -1750,8 +1750,8 @@ YOLO1 + YOLO2 各自的 production_v1_5000 val/test images + labels 已複製完
 **解法（本次採用，增量補跑）**：
 1. `01_orchestrator.py` 新增 `FRAME_START_OFFSET` 常數（預設 0），補跑時設為現有最大 frame index + 1，避免 frame_id 衝突。
 2. 暫時改 `DISTRIBUTION` 僅保留 `puncture_only`、`SAFETY_MARGIN=1.0`，依實際 yield 估算補跑量（286 ÷ 0.549 ≈ 521，取 550 作為 buffer）。
-3. 跑 `01_orchestrator.py` 生成新 configs → `03_watchdog.py`（`TOTAL_TARGET` 同步+550）→ `05_cropper_yolo2.py`（既有已滿類別自動跳過，只填 puncture 缺口）。
-4. 完成後將 `01_orchestrator.py` / `03_watchdog.py` 常數還原。
+3. 跑 `01_orchestrator.py` 生成新 configs → `03_render_operator.py`（`TOTAL_TARGET` 同步+550）→ `05_cropper_yolo2.py`（既有已滿類別自動跳過，只填 puncture 缺口）。
+4. 完成後將 `01_orchestrator.py` / `03_render_operator.py` 常數還原。
 
 **長期改善建議（下次新實驗時）**：
 - 若 puncture 仍偏低，`SAFETY_MARGIN` 可對 puncture 獨立設定（例如 1.50）
@@ -1936,7 +1936,7 @@ auto_augment: randaugment
 DISTRIBUTION = {"clean": 250, "stain_only": 100, "puncture_only": 100, "both": 50}
 SAFETY_MARGIN = 1.30   # defect 類別實際算圖量 = ceil(num × 1.30)，約 565 張
 
-# 03_watchdog.py
+# 03_render_operator.py
 TOTAL_TARGET = 565
 
 # 04_annotator_yolo1.py / 05_cropper_yolo2.py / 08_train.py / 09~11
@@ -1953,7 +1953,7 @@ CLASS_LIMIT = 50
 DISTRIBUTION = {"clean": 2000, "stain_only": 1000, "puncture_only": 1000, "both": 1000}
 SAFETY_MARGIN = 1.30   # 實際算圖量 = 2000 + 1300×3 = 5900 張
 
-# 03_watchdog.py
+# 03_render_operator.py
 TOTAL_TARGET = 5900
 
 # 04_annotator_yolo1.py / 05_cropper_yolo2.py / 08_train.py / 09~11
@@ -2148,7 +2148,7 @@ pip install ultralytics
 ║                                 ▼                                                ║
 ║  ┌─────────────────────────────────────────────────────────────────────────┐    ║
 ║  │  PHASE 2 ── Blender 渲染（守衛啟動）                                     │    ║
-║  │  03_watchdog.py  →  02_blender_render.py (Blender -b --python)          │    ║
+║  │  03_render_operator.py  →  02_blender_render.py (Blender -b --python)          │    ║
 ║  │  每幀三個 Pass：主圖 / Box Mask / 瑕疵 Mask(s)                           │    ║
 ║  │  輸出到 06_Raw_Output/images/ + masks/                                   │    ║
 ║  └──────────────────────────────┬──────────────────────────────────────────┘    ║
@@ -2386,7 +2386,7 @@ pip install ultralytics
   decals/ ─────────►                                             │
   real_refs/ ─────────────────────────────────────────────────►──┼──► 06_build_dataset.py
                      01_orchestrator.py  ──► configs/       ──►──┤       │
-                     03_watchdog.py ────►    (劇本 JSON)         │       ▼
+                     03_render_operator.py ────►    (劇本 JSON)         │       ▼
                      04_annotator_yolo1.py ◄─ images/ + masks/ ──┘  04_Dataset_YOLO1/
                           │                                     ──►  05_Dataset_YOLO2/
                           └──► images_ready/yolo1/                        │

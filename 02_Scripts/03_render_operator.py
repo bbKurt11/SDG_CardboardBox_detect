@@ -1,11 +1,12 @@
 """
-03_watchdog.py
-用法: python 03_watchdog.py
+03_render_operator.py
+用法: python 03_render_operator.py
 
-全自動流水線守衛：
+全自動渲染流水線管理員（Render Operator）：
   1. 自動執行 01_orchestrator.py 生成劇本（若 configs 不存在或格式有誤）
   2. 不斷啟動 Blender 渲染，直到達到 TOTAL_TARGET 張
   3. 超過 TIMEOUT_SECONDS 沒有新圖產生時強制重啟 Blender
+  4. 內建斷點續跑與計時記錄（render_timing.json）
 """
 
 import os
@@ -143,7 +144,7 @@ def run_orchestrator():
 # 主流程
 # ==========================================
 print(f"\n{'='*50}")
-print(f"🛡️  Watchdog 啟動！目標: {TOTAL_TARGET} 張")
+print(f"🛡️  Render Operator 啟動！目標: {TOTAL_TARGET} 張")
 print(f"⏱️  單次 Blender 逾時限制: {TIMEOUT_SECONDS} 秒")
 print(f"{'='*50}\n")
 
@@ -180,7 +181,7 @@ while True:
     current_count = count_rendered_images()
 
     if current_count >= TOTAL_TARGET:
-        print(f"\n🎉 完成！{current_count} / {TOTAL_TARGET} 張已渲染。Watchdog 下班。")
+        print(f"\n🎉 完成！{current_count} / {TOTAL_TARGET} 張已渲染。Render Operator 下班。")
         finalize_timing(timing_record, current_count)
         break
 
