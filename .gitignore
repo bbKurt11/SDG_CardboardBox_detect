@@ -105,3 +105,6 @@ tree.txt
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Demo 影片製作資料夾（大型素材 + 複製腳本，不入版控）---
+video_demo/
