@@ -183,7 +183,7 @@ CardboardBox_detect/
     └── charts/             # 對外圖表（data.py + scripts + figures）
 ```
 
-完整專案說明見 [CLAUDE.md](CLAUDE.md)（10 組實驗完整 ablation + P001~P014 工程踩雷紀錄）。
+完整專案說明見 [PROJECT_NOTES.md](PROJECT_NOTES.md)（10 組實驗完整 ablation + P001~P014 工程踩雷紀錄）。
 
 ---
 
@@ -243,3 +243,11 @@ CardboardBox_detect/
 
 此專案展示從合成資料生成 → Domain Randomization → Sim-to-Real Transfer 的完整工程流水線，
 並在 9 組 YOLO2 ablation × 4 組 YOLO1 ablation 的嚴謹對照下得出四個非顯而易見的工程發現。
+
+---
+
+## ✍️ AI 工具使用聲明
+
+本專案使用 AI coding assistant 作為研究助理，協助處理：腳本重構、log 分析、實驗結果整理、
+README/圖表撰寫。**所有實驗設計、ablation 策略、P001~P014 問題診斷與工程結論皆為作者本人主導**，
+AI 僅為加速文件化與程式碼樣板的工具。研究脈絡、決策依據與結論詮釋的責任完全在作者。

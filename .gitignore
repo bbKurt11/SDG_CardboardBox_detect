@@ -108,3 +108,6 @@ desktop.ini
 
 # --- Demo 影片製作資料夾（大型素材 + 複製腳本，不入版控）---
 video_demo/
+
+# --- 本機 AI agent 設定（個人開發用，不入版控）---
+.claude/
