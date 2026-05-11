@@ -2454,3 +2454,55 @@ pip install ultralytics
 **D. production_v2_HN 對比實驗（論文用 ablation，低優先）**
 - 量化 HN 對 5000 張規模的效益
 - 現在 hybrid_v2 已提供更強解法，此實驗學術意義 > 實用意義
+
+---
+
+## 進度更新（2026-05-11）
+
+### 腳本救回
+
+`11b_predict_video.py` 與對應影片資料夾於先前 `pre-cleanse-all` stash 操作中被誤封入 stash，今日透過 `git checkout stash@{0}^3 --` 從 untracked 區精準取回，其他 stash 內容未動：
+
+| 復原項目 | 路徑 |
+|---------|------|
+| 腳本 | `02_Scripts/11b_predict_video.py` |
+| 實拍影片輸入 | `06_Raw_Output/predict_videos_input/` (IMG_9133/9134/9135.MOV) |
+| 推論輸出影片 | `06_Raw_Output/predict_videos_output/` (IMG_9132~9135_annotated.mp4) |
+
+用途：輸入實拍 .MOV 影片 → YOLO1+YOLO2 兩段推論 → 輸出帶框 .mp4。
+
+---
+
+### 影片結論素材（12b_make_conclusion_assets.py）
+
+新增腳本 `02_Scripts/12b_make_conclusion_assets.py`，一次生成三個影片最後 30 秒用的視覺素材，輸出至 `08_records/charts/conclusion_assets/`：
+
+| 素材 | 檔名 | 尺寸 | 說明 |
+|------|------|------|------|
+| 1 實驗總表 | `asset1_summary_table.png` | ~1910×1052 | YOLO1（4 組）+ YOLO2（5 組）分段表格，黑底，重要實驗色彩高亮，locked/OK 用紅/綠標示 |
+| 2 比較圖格 | `asset2_compare_grid.png` | 1920×1080 | 2 欄 × 4 列，上方全幅貼 5 組實驗名稱 header（重要實驗有色底），各列取 `_compare_intersection_40` 代表圖（both/stain/puncture/clean_box 各 2 張） |
+| 3 Results 疊圖 | `asset3_results_overlay.png` | ~1880×956 | YOLO1（4 個）+ YOLO2（8 個）results.png 縮圖排格，重要實驗彩色邊框 + 彩色 label bar，次要/早期實驗自動去飽和灰階 |
+
+**Compare grid 5 組實驗順序（左→右）**：
+1. `realonly_fair`（Real-Only）灰色
+2. `noaug`（Pure-Syn noaug）藍
+3. `noultaug`（Pure-Syn noultaug）淺藍 ★重要
+4. `hybrid_v1`（Hybrid v1 no anchor）紅
+5. `hybrid_v2`（Hybrid v2 +anchor）綠 ★重要
+
+重新跑腳本指令：
+```powershell
+cd D:\CardboardBox_detect
+.\venv\Scripts\Activate.ps1
+python 02_Scripts\12b_make_conclusion_assets.py
+```
+
+---
+
+### 流水線腳本進度表（更新至 2026-05-11）
+
+| 步驟 | 狀態 |
+|------|------|
+| 11b_predict_video.py | **✅ 已救回**（可輸入 .MOV 影片、輸出帶框 .mp4） |
+| 12b_make_conclusion_assets.py | **✅ 新建**（影片結論三素材生成腳本） |
+| 影片結論素材（asset1/2/3） | **✅ 完成**（`08_records/charts/conclusion_assets/`）|

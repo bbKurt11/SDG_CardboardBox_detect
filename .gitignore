@@ -109,5 +109,11 @@ desktop.ini
 # --- Demo 影片製作資料夾（大型素材 + 複製腳本，不入版控）---
 video_demo/
 
+# --- 原始錄影 / 推論輸出影片（超過 GitHub 100MB 限制，本地保留即可）---
+06_Raw_Output/*.MOV
+06_Raw_Output/*.mov
+06_Raw_Output/predict_videos_input/
+06_Raw_Output/predict_videos_output/*.mp4
+
 # --- 本機 AI agent 設定（個人開發用，不入版控）---
 .claude/
