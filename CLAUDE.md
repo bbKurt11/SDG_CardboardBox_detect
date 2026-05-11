@@ -2506,3 +2506,84 @@ python 02_Scripts\12b_make_conclusion_assets.py
 | 11b_predict_video.py | **✅ 已救回**（可輸入 .MOV 影片、輸出帶框 .mp4） |
 | 12b_make_conclusion_assets.py | **✅ 新建**（影片結論三素材生成腳本） |
 | 影片結論素材（asset1/2/3） | **✅ 完成**（`08_records/charts/conclusion_assets/`）|
+
+---
+
+## 📢 GitHub README 大改版（2026-05-12）
+
+### 改版動機
+
+研究實驗已於 2026-04-22 全部收官，此次進行 GitHub 公開呈現的完整整理，目標受眾為 NVIDIA GTC 與會者 / 技術主管 / 招募人員，全程以英文撰寫。
+
+---
+
+### 主要變動清單
+
+#### README 結構
+
+| 區塊 | 變動 |
+|------|------|
+| 語言 | 全文改英文（繁中版保留於本 CLAUDE.md）|
+| 開頭 | 新增 YouTube demo 影片縮圖連結（點擊跳 YouTube）|
+| Demo 區塊 | 4 支 GIF（從推論 MP4 轉製，各取前 10 秒，5fps，360px）|
+| Dataset 區塊 | 3 支 GIF（render_images / mask_passes / annotated，各 60 frames）|
+| Limitations | 改寫為「3 個月個人 AI 協作 side project」語境；補 L9 物件可複製性低 |
+| Future Work | 新增一節：Generative AI 閉合 Sim-to-Real gap（Blender 可控性 + diffusion 後處理方向）|
+| Citations | 補全三篇論文：Tobin 2017 / Ghiasi CVPR 2021 / Boikov et al. Symmetry 2021 |
+| Disclaimer | 新增免責聲明：紙箱為商業品牌，本專案純學術用途、無商業利益 |
+
+#### Git 管理
+
+| 項目 | 說明 |
+|------|------|
+| 檔案重命名 | `PROJECT_NOTES.md` → `CLAUDE.md`（恢復原名） |
+| .gitignore 新增 | `06_Raw_Output/*.MOV`、`06_Raw_Output/predict_videos_input/`、`06_Raw_Output/predict_videos_output/*.mp4`（超過 GitHub 100MB 限制） |
+| Push 方式 | `git push --force origin main`（修正 diverged history）|
+
+---
+
+### 新增腳本
+
+| 腳本 | 路徑 | 功能 |
+|------|------|------|
+| `make_dataset_gifs.py` | `02_Scripts/` | 從 `06_Raw_Output/images/`、`masks/`、`qa_visualization/yolo1/` 各取 60 frames 產生 dataset showcase GIF |
+| `make_demo_gifs.py` | `02_Scripts/` | 從 4 支推論 MP4 各取前 10 秒（每 5 幀取 1，5fps，360px）轉 GIF |
+
+**重新產生 GIF 指令：**
+```powershell
+cd D:\CardboardBox_detect
+.\venv\Scripts\Activate.ps1
+python 02_Scripts\make_dataset_gifs.py   # → 08_records/charts/conclusion_assets/gif/render_images.gif 等
+python 02_Scripts\make_demo_gifs.py      # → 08_records/charts/conclusion_assets/gif/IMG_9132_annotated.gif 等
+```
+
+---
+
+### GIF 檔案清單（`08_records/charts/conclusion_assets/gif/`）
+
+| 檔案 | 內容 | 大小 |
+|------|------|------|
+| `render_images.gif` | Blender 算圖（6450 張取 60 幀）| 10.1 MB |
+| `mask_passes.gif` | The_Box mask pass（取 60 幀）| 0.6 MB |
+| `annotated.gif` | YOLO QA 標注疊圖（6427 張取 60 幀）| 9.7 MB |
+| `IMG_9132_annotated.gif` | Stain 偵測 demo | 7.2 MB |
+| `IMG_9133_annotated.gif` | Puncture 偵測 demo | 5.1 MB |
+| `IMG_9134_annotated.gif` | Clean box（0% FP）demo | 7.7 MB |
+| `IMG_9135_annotated.gif` | Dual-defect demo | 8.4 MB |
+
+---
+
+### YouTube Demo 影片
+
+- **URL**：https://www.youtube.com/watch?v=2sVSZpJezgQ
+- **原始檔**：`video_demo/08_Final_Assets/CardboardBox_video_README.mp4`（107.7MB，89秒，1920×1080）
+- README 嵌入方式：YouTube 縮圖圖片連結（`img.youtube.com/vi/{ID}/maxresdefault.jpg`），點擊跳 YouTube
+
+---
+
+### 目前 GitHub 狀態（2026-05-12）
+
+- **Repo**：https://github.com/bbKurt11/SDG_CardboardBox_detect
+- **Branch**：`main`（latest commit: `fd93c97`）
+- **README**：全英文，已含 YouTube embed、7 支 GIF、4 大發現、完整 Limitations & Future Work
+- **CLAUDE.md**：本檔，保存全專案研究記錄（非公開工作記錄）
