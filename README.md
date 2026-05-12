@@ -168,6 +168,10 @@ Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — neve
 
 ## System Architecture
 
+| Pipeline Overview | Blender SDG Workflow | ComfyUI Stain Shader |
+|:-:|:-:|:-:|
+| ![Pipeline](08_records/charts/figures/pipeline_architecture.png) | ![Blender](08_records/charts/figures/Blender_workflow@2x.png) | ![ComfyUI](08_records/charts/figures/ComfyUI@2x.png) |
+
 ```
 Webcam frame (640×480)
     │
