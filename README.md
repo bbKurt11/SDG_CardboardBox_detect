@@ -339,9 +339,11 @@ Formally measure domain gap per defect class under controlled lighting and camer
 
 ## Author
 
-**bbKurt11** — Cardboard Box Defect Detection: Sim-to-Real Side Project (2026)
+**bbKurt11** — Sim-to-Real Computer Vision Research (2026)
 
 This project demonstrates a complete engineering pipeline from synthetic data generation → domain randomization → sim-to-real transfer, validated across 9 YOLO2 ablations × 4 YOLO1 ablations, yielding four non-obvious engineering findings.
+
+📬 [xinhong0127@gmail.com](mailto:xinhong0127@gmail.com)
 
 ---
 
