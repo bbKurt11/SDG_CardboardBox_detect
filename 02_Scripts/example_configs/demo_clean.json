@@ -1,0 +1,23 @@
+{
+    "frame_id": "train_0001",
+    "category": "clean",
+    "box": {
+        "location_xy": [-0.251, -0.342],
+        "rotation_z": 3.070
+    },
+    "camera": {
+        "radius": 2.387,
+        "azimuth": 320.671,
+        "elevation": 55.531,
+        "target_jitter": [0.016, -0.018, -0.018]
+    },
+    "environment": {
+        "hdri_rotation_z": 198.623,
+        "ground": {
+            "pbr_folder": "Ground_018",
+            "uv_scale": 12.234,
+            "uv_rotation_z": 56.392
+        }
+    },
+    "objects": []
+}

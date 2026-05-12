@@ -275,13 +275,10 @@ This is a **3-month solo side project** with AI coding assistance. The findings 
 |---|---|---|
 | L1 | Val set = 30 images; statistically unstable | mAP is sensitive to individual image changes |
 | L2 | Test set size varies across experiments (72 / 84 / 40) | Mitigated via 40-image intersection for apple-to-apple comparison |
-| L3 | No multi-seed averaging | No confidence interval on hybrid_v2 vs. noultaug gap |
-| L4 | No statistical significance testing (no p-value) | All conclusions are point estimates |
-| L5 | No cross-camera / cross-box-type domain validation | Performance on a different webcam is unknown |
-| L6 | Single architecture (YOLOv8n); v8s / v8m not tested | Conclusions may be model-scale-sensitive |
-| L7 | Sequential fine-tune lr0 overridden by `optimizer=auto` (P014) | Sequential FT conclusions carry estimation error |
-| L8 | Augmentation parameters are heuristic; no grid search | 0.89 mAP50 is likely not the ceiling |
-| L9 | **Low object replicability** — switching to a different object (screws, teddy bears, shoes, etc.) requires redesigning the physical and mathematical rendering rules in scripts 01–03 | Pipeline is not plug-and-play for new products |
+| L3 | No cross-camera / cross-box-type domain validation | Performance on a different webcam is unknown |
+| L4 | Single architecture (YOLOv8n); v8s / v8m not tested | Conclusions may be model-scale-sensitive |
+| L5 | Augmentation parameters are heuristic; no grid search | 0.89 mAP50 is likely not the ceiling |
+| L6 | **Low object replicability** — switching to a different object (screws, teddy bears, shoes, etc.) requires redesigning the physical and mathematical rendering rules in scripts 01–03 | Pipeline is not plug-and-play for new products |
 
 ---
 
