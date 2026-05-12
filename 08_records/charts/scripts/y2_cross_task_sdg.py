@@ -14,7 +14,7 @@ from style import apply_style, FIGSIZE_16_9, add_footnote
 apply_style()
 
 fig, axes = plt.subplots(1, 2, figsize=FIGSIZE_16_9)
-fig.subplots_adjust(left=0.07, right=0.97, top=0.73, bottom=0.22, wspace=0.30)
+fig.subplots_adjust(left=0.07, right=0.97, top=0.70, bottom=0.22, wspace=0.30)
 
 # ── Left panel: pure-synthetic ceiling ──
 ax = axes[0]
@@ -106,7 +106,7 @@ fig.suptitle("Cross-Task SDG Efficacy: Feature Saliency Drives Sim-to-Real Gap",
 fig.text(0.05, 0.86,
          "Left: pure-synthetic training saturates YOLO1 Box localization (val mAP50 ≈1.0) "
          "but only partially lifts YOLO2 Defect classification (val mAP50 ≈0.21).\n"
-         "Right: Puncture (sharp, high-contrast) is already saturated at 100% with real-only data; "
+         "Right: Puncture (sharp, high-contrast) is already saturated at 100% with real-only data;\n"
          "Stain (semi-transparent) requires SDG to double its hit rate.",
          fontsize=12, color="#555", style="italic", ha="left", va="top", linespacing=1.4)
 

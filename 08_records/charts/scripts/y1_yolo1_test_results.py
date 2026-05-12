@@ -17,7 +17,7 @@ ORDER = ["smoke_test_v1_500SDG",
          "production_v2_HN"]
 
 fig, ax = plt.subplots(figsize=FIGSIZE_16_9)
-fig.subplots_adjust(left=0.07, right=0.93, top=0.72, bottom=0.25)
+fig.subplots_adjust(left=0.07, right=0.93, top=0.69, bottom=0.25)
 
 x = np.arange(len(ORDER))
 w = 0.35
@@ -83,7 +83,7 @@ fig.suptitle("YOLO1 Test Recall: best.pt vs last.pt Across P001 Ablation",
              fontsize=18, fontweight="bold", x=0.05, ha="left", y=0.95)
 fig.text(0.05, 0.86,
          "Locked runs (red background): best.pt captures the COCO-pretrain peak, not training progress.\n"
-         "smoke_v1 best.pt fires 0 detections; prod_v1_5000 best.pt fires 100% but with loose bounding boxes (9 FP on val, ep2). "
+         "smoke_v1 best.pt fires 0 detections; prod_v1_5000 best.pt fires 100% but with loose bounding boxes (9 FP on val, ep2).\n"
          "With +HN (green): best.pt genuinely reflects training — smoke_v2 best.pt reaches 96%, prod_v2_HN best.pt reaches 94%.",
          fontsize=12, color="#555", style="italic", ha="left", va="top", linespacing=1.4)
 
