@@ -279,7 +279,7 @@ Full experiment log: [CLAUDE.md](CLAUDE.md) — 10 ablation groups + P001–P014
 
 This project independently replicates NVIDIA's methodology and adds the negative-anchor finding not covered in NVIDIA's published guidance.
 
-> **Reference:** Numbers sourced from NVIDIA's public SDG demo (Omniverse Replicator, scratch detection use case). See [NVIDIA Omniverse Replicator](https://developer.nvidia.com/omniverse/replicator) and the Citations section below.
+> **Reference:** Dataset numbers (1,500 synthetic / 50 real) and methodology sourced from Docca & Torculas (2023) — *NVIDIA Developer Blog* — and the companion [YouTube demo](https://www.youtube.com/watch?v=cuoZAYoewE0). See Citations section for full references.
 
 ---
 
@@ -328,7 +328,8 @@ Formally measure domain gap per defect class under controlled lighting and camer
 
 ## Citations
 
-- [NVIDIA Omniverse Replicator](https://developer.nvidia.com/omniverse/replicator)
+- Docca, A., & Torculas, M. (2023, April 19). [How to Train a Defect Detection Model Using Synthetic Data with NVIDIA Omniverse Replicator.](https://developer.nvidia.com/blog/how-to-train-a-defect-detection-model-using-synthetic-data-with-nvidia-omniverse-replicator/) *NVIDIA Developer Blog.* ← primary reference for the NVIDIA SDG methodology comparison
+- NVIDIA Omniverse. (2023). [Defect Detection Model Trained on Synthetic Data w/ Omniverse Code, Adobe Substance 3D, and Roboflow](https://www.youtube.com/watch?v=cuoZAYoewE0) [Video]. *YouTube.* ← companion demo video; dataset numbers (1,500 synthetic / 50 real) cited from here
 - [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
 - Tobin, J., Fong, R., Ray, A., Schneider, J., Zaremba, W., & Abbeel, P. (2017). "Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World." *IROS 2017*
 - Ghiasi, G., Cui, Y., Srinivas, A., Qian, R., Lin, T.Y., Cubuk, E.D., Le, Q.V., & Zoph, B. (2021). "Simple Copy-Paste is a Strong Data Augmentation Method for Instance Segmentation." *CVPR 2021*
