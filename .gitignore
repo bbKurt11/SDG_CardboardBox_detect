@@ -38,7 +38,11 @@ __pycache__/
 04_Dataset_YOLO1/
 05_Dataset_YOLO2/
 
-# --- Trained model weights (re-train or download from release) ---
+# --- Trained model weights ---
+# All experiment runs are gitignored except the three best.pt below (force-tracked via git add -f):
+#   07_Models/production_v2_HN/yolo1/weights/best.pt          (YOLO1 champion, 94% test recall)
+#   07_Models/production_v1_hybrid_v2/yolo2/weights/best.pt   (YOLO2 champion, 93% hit / 0% FP)
+#   07_Models/production_v1_realonly_fair/yolo2/weights/best.pt (YOLO2 real-only baseline)
 runs/
 07_Models/
 *.pt
