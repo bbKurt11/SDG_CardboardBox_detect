@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this code or findings, please cite as below."
+type: software
+authors:
+  - alias: bbKurt11
+title: "SDG CardboardBox Detect: Synthetic Data Generation for Real-Time Cardboard Box Defect Detection"
+version: 1.0.0
+date-released: 2026-05-12
+url: "https://github.com/bbKurt11/SDG_CardboardBox_detect"
+abstract: >
+  A two-stage YOLOv8 pipeline for cardboard box defect detection (Stain / Puncture),
+  trained entirely on Blender-generated synthetic data with domain randomization.
+  Key findings include the negative-anchor effect on hybrid training deployability
+  and the epoch-early lock problem in YOLO training with small validation sets.
+keywords:
+  - synthetic-data-generation
+  - sim-to-real
+  - yolov8
+  - object-detection
+  - domain-randomization
+  - blender
+  - computer-vision
+license: MIT
