@@ -1,4 +1,14 @@
-繁體中文撰寫與回答
+<!-- CLAUDE.md — Claude Code project instructions + research journal -->
+<!--
+  This file serves dual purposes:
+  1. Project instructions for my Claude Code AI assistant
+  2. A complete research journal documenting experimental decisions and findings
+
+  Workflow: I designed the research architecture, experiments, and made all
+  technical decisions. Claude Code assisted with code implementation and
+  formatting. The 7 core conclusions and all ablation study designs are mine.
+-->
+
 # CardboardBox_detect — 專案說明文件
 
 ## 專案最終目標
