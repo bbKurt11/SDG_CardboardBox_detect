@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-12b_make_conclusion_assets.py
-影片最後 30 秒結論段落 — 三個視覺素材
-  Asset 1: 實驗總表 (1920×1080)
-  Asset 2: compare_intersection_40 代表圖 + 實驗名稱 (1920×1080)
-  Asset 3: 所有 results.png 疊圖比較 (1920×1080)
+12b_make_conclusion_assets.py — Conclusion Visual Assets Generator
+
+Generates three publication-ready visuals for the demo video conclusion segment.
+Output: 08_records/charts/conclusion_assets/
+
+  Asset 1 — Experiment summary table   (YOLO1 × 4 + YOLO2 × 5 runs)
+  Asset 2 — Compare grid               (5-experiment side-by-side, intersection-40 test set)
+  Asset 3 — Results overlay            (all training results.png thumbnails)
 """
 
 import os

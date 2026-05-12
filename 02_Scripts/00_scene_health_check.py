@@ -1,9 +1,9 @@
 """
 00_scene_health_check.py
-用法: blender -b <blend_file> --python 00_scene_health_check.py
+Usage: blender -b <blend_file> --python 00_scene_health_check.py
 
-功能: 掃描 Blender 場景內所有對我們流水線有關的規格，輸出 MD 報告。
-      目的是讓外部腳本開發者不用打開 Blender 就能知道場景的確切規格。
+Scans all Blender scene objects relevant to the pipeline and outputs a markdown
+report, so developers can inspect exact scene specs without opening Blender.
 """
 
 import bpy

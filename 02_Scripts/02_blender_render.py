@@ -1,12 +1,12 @@
 """
 02_blender_render.py
-用法: blender -b <blend_file> --python 02_blender_render.py
+Usage: blender -b <blend_file> --python 02_blender_render.py
 
-完整的 Blender 合成資料算圖腳本。
-每幀輸出:
-  - 06_Raw_Output/images/{frame_id}.png          主圖 (彩色)
-  - 06_Raw_Output/masks/{frame_id}_mask_0_The_Box.png   紙箱遮罩
-  - 06_Raw_Output/masks/{frame_id}_mask_{i}_{class}.png 瑕疵遮罩 (若有)
+Full Blender synthetic data rendering script (invoked by 03_render_operator.py).
+Each frame produces three render passes:
+  - 06_Raw_Output/images/{frame_id}.png                  Main colour image
+  - 06_Raw_Output/masks/{frame_id}_mask_0_The_Box.png    Cardboard box mask
+  - 06_Raw_Output/masks/{frame_id}_mask_{i}_{class}.png  Defect mask (if any)
 """
 
 import bpy

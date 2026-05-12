@@ -1,12 +1,12 @@
 """
 03_render_operator.py
-用法: python 03_render_operator.py
+Usage: python 03_render_operator.py
 
-全自動渲染流水線管理員（Render Operator）：
-  1. 自動執行 01_orchestrator.py 生成劇本（若 configs 不存在或格式有誤）
-  2. 不斷啟動 Blender 渲染，直到達到 TOTAL_TARGET 張
-  3. 超過 TIMEOUT_SECONDS 沒有新圖產生時強制重啟 Blender
-  4. 內建斷點續跑與計時記錄（render_timing.json）
+Fully-automated render pipeline manager:
+  1. Runs 01_orchestrator.py to generate scene scripts if configs are missing or invalid
+  2. Repeatedly launches Blender until TOTAL_TARGET frames are rendered
+  3. Force-restarts Blender if no new frames appear within TIMEOUT_SECONDS
+  4. Built-in resume-from-checkpoint and timing log (render_timing.json)
 """
 
 import os

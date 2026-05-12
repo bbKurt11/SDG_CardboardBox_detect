@@ -1,13 +1,13 @@
 """
 06_rebuild_yolo2_real.py — smoke_test_v2_HN Dataset Builder
 
-功能：
-  1. 從原始實拍圖重切 YOLO2 val/test ROI（無 padding），寫入 smoke_test_v2_HN
-  2. 將 smoke_test_v1_500SDG 的合成 train 複製到 smoke_test_v2_HN
-  3. 將 empty_background 24 張加入 smoke_test_v2_HN train（Hard Negative，空 label）
+Rebuilds the YOLO2 dataset for the smoke_test_v2_HN experiment:
+  1. Re-crops YOLO2 val/test ROIs from raw real photos (no padding), writes to smoke_test_v2_HN
+  2. Copies synthetic train data from smoke_test_v1_500SDG to smoke_test_v2_HN
+  3. Adds 24 empty_background images as Hard Negatives (empty labels) to train split
 
-Source labels class mapping（real_refs/{category}/labels/）:
-    0 = The_Box  (丟棄)
+Source label class mapping (real_refs/{category}/labels/):
+    0 = The_Box  (discarded)
     1 = Stain    → YOLO2 class 0
     2 = Puncture → YOLO2 class 1
 

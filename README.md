@@ -189,6 +189,13 @@ Overlay: Green = Box · Blue = Stain · Yellow = Puncture
 
 ## Quickstart
 
+> **Note — This repository is a research showcase for Synthetic Data Generation (SDG).**
+> The Blender scene file (`03_Blender_Project/*.blend`, ~158 MB) is not version-controlled.
+> Running the full pipeline from scratch requires you to supply your own Blender scene and
+> update the object names, material slot references, and file paths in `02_blender_render.py`
+> to match your scene setup.
+> The inference scripts (09–12) and pre-trained weights work independently without Blender.
+
 ### Environment
 
 - Python 3.11 / Windows 11

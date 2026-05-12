@@ -1,15 +1,15 @@
 """
 01_orchestrator.py
-用法: python 01_orchestrator.py
+Usage: python 01_orchestrator.py
 
-為 Blender 算圖流水線生成場景劇本 JSON。
-每個 JSON 描述一幀的完整隨機設定（相機、光照、地面、瑕疵位置）。
-輸出至 06_Raw_Output/configs/
+Generates per-frame scene-script JSONs for the Blender rendering pipeline.
+Each JSON fully describes one frame: camera angle, HDRI, ground material,
+and defect decal positions/scales. Output: 06_Raw_Output/configs/
 
---- 測試 / 正式版切換 ---
-修改下方 TOTAL_IMAGES 與 DISTRIBUTION 即可：
-  TEST:       TOTAL=50,   {clean:25, stain_only:10, puncture_only:10, both:5}
-  PRODUCTION: TOTAL=5000, {clean:2000, stain_only:1000, puncture_only:1000, both:1000}
+--- Scale switch ---
+Adjust DISTRIBUTION (and SAFETY_MARGIN) to switch between test and production:
+  TEST:       {clean:25, stain_only:10, puncture_only:10, both:5}
+  PRODUCTION: {clean:2000, stain_only:1000, puncture_only:1000, both:1000}
 """
 
 import os

@@ -1,14 +1,14 @@
 """
 11b_predict_video.py — Two-Stage YOLO Inference on Video Files
 ==============================================================
-把手機錄製的影片放進 INPUT_DIR，執行後自動逐一處理，
-輸出標注影片到 OUTPUT_DIR（同檔名加 _annotated 後綴）。
+Processes every video in INPUT_DIR through the YOLO1 → crop → YOLO2 pipeline
+and writes annotated output videos to OUTPUT_DIR (same name + _annotated suffix).
 
 Usage:
     python 11b_predict_video.py
     python 11b_predict_video.py --input path/to/videos --output path/to/results
 
-支援格式：mp4, mov, avi, mkv
+Supported formats: mp4, mov, avi, mkv
 """
 
 import argparse

@@ -62,6 +62,10 @@ runs/
 02_Scripts/scene_spec.md
 02_Scripts/scene_spec.json
 
+# --- GIF generation utilities (one-off tools for README assets) ---
+02_Scripts/make_dataset_gifs.py
+02_Scripts/make_demo_gifs.py
+
 # --- Literature PDFs (copyright) ---
 09_LiteratureRef/
 

@@ -1,12 +1,9 @@
 """
-07_augment_test.py — Sim-to-Real 影像增強視覺測試
+07_augment_test.py — Sim-to-Real Augmentation Visual Test
 
-增強策略：
-  YOLO1（全圖）: 僅加極微量 motion blur，模擬手持實時抖動
-  YOLO2（ROI）:  vignette + gaussian blur + noise，
-                模擬 YOLO1 crop 後放大至 640x640 的嚴重模糊
-
-輸出到 06_Raw_Output/images_enhancement_test/ 供人眼比較。
+Samples images from 06_Raw_Output/images/ and renders a side-by-side comparison
+(original | YOLO1 no-aug | YOLO2 Sim-to-Real aug) for visual inspection.
+Output: 06_Raw_Output/images_enhancement_test/
 """
 
 import cv2
