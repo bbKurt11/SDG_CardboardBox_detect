@@ -345,6 +345,8 @@ This project demonstrates a complete engineering pipeline from synthetic data ge
 
 📬 [xinhong0127@gmail.com](mailto:xinhong0127@gmail.com)
 
+💼 [LinkedIn]https://www.linkedin.com/in/kurt-du-708145401
+
 ---
 
 ## Disclaimer
