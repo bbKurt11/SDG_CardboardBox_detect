@@ -308,6 +308,16 @@ Blender-based SDG was chosen for its full geometric controllability — every co
 
 The next research phase will explore using **generative AI (diffusion models / image-to-image translation)** to post-process Blender outputs and reduce the visual domain gap — treating the synthetic dataset as a structured starting point for generative augmentation rather than a final output. The goal is to preserve the geometric labeling accuracy of SDG while gaining the photorealistic texture fidelity of learned priors.
 
+**Scaling to NVIDIA Omniverse Replicator + Cosmos**  
+This project deliberately reimplemented NVIDIA's SDG methodology in Blender to understand the pipeline from first principles (see *Alignment with NVIDIA SDG Methodology*). The natural production-grade upgrade path is NVIDIA's own two-stage stack, which maps almost one-to-one onto the structured-render → generative-augment direction above:
+
+| Current (Blender) | NVIDIA Upgrade Path | What It Buys |
+|---|---|---|
+| Custom orchestrator + Cycles render | **[Omniverse Replicator](https://developer.nvidia.com/omniverse/replicator)** | Native domain randomization API, USD-based scenes, ground-truth annotation at scale, RTX-accelerated throughput |
+| Diffusion post-processing (planned) | **[NVIDIA Cosmos](https://www.nvidia.com/en-us/ai/cosmos/)** (Cosmos Transfer world foundation models) | Conditions on the structured render's segmentation / depth / edge maps to synthesize photorealistic, physically-grounded variations — **closing the sim-to-real gap while preserving the exact labels** |
+
+Concretely, the target workflow is: **Omniverse Replicator** generates the controllable, perfectly-labeled 3D ground truth → **Cosmos Transfer** amplifies each frame into diverse, photoreal samples conditioned on those structured maps. This is precisely NVIDIA's recommended physical-AI data flywheel, and it directly addresses Finding 4 — the translucent-stain shader ceiling — by replacing hand-tuned PBR fidelity with a learned world prior, without sacrificing the automated annotation that makes SDG viable. Replicator also removes the current pipeline's biggest limitation (L6, low object replicability): swapping in a new product becomes a USD asset change rather than a rewrite of the geometric rendering rules.
+
 **Structured Sim-to-Real Evaluation**  
 Formally measure domain gap per defect class under controlled lighting and camera changes, to build a transferability map for future SDG pipeline decisions.
 
@@ -330,6 +340,8 @@ Formally measure domain gap per defect class under controlled lighting and camer
 
 - Docca, A., & Torculas, M. (2023, April 19). [How to Train a Defect Detection Model Using Synthetic Data with NVIDIA Omniverse Replicator.](https://developer.nvidia.com/blog/how-to-train-a-defect-detection-model-using-synthetic-data-with-nvidia-omniverse-replicator/) *NVIDIA Developer Blog.* ← primary reference for the NVIDIA SDG methodology comparison
 - NVIDIA Omniverse. (2023). [Defect Detection Model Trained on Synthetic Data w/ Omniverse Code, Adobe Substance 3D, and Roboflow](https://www.youtube.com/watch?v=cuoZAYoewE0) [Video]. *YouTube.* ← companion demo video; dataset numbers (1,500 synthetic / 50 real) cited from here
+- NVIDIA. (2025). [Cosmos World Foundation Models for Physical AI.](https://www.nvidia.com/en-us/ai/cosmos/) ← referenced in Future Work as the generative-augmentation upgrade path
+- NVIDIA. [Omniverse Replicator — Synthetic Data Generation.](https://developer.nvidia.com/omniverse/replicator) ← referenced in Future Work as the production-grade SDG upgrade path
 - [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
 - Tobin, J., Fong, R., Ray, A., Schneider, J., Zaremba, W., & Abbeel, P. (2017). "Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World." *IROS 2017*
 - Ghiasi, G., Cui, Y., Srinivas, A., Qian, R., Lin, T.Y., Cubuk, E.D., Le, Q.V., & Zoph, B. (2021). "Simple Copy-Paste is a Strong Data Augmentation Method for Instance Segmentation." *CVPR 2021*
