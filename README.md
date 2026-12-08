@@ -3,7 +3,7 @@
 > **From 44 real labels to 13/14 defects caught with 0/26 false alarms** — Blender SDG + Two-Stage YOLO + Sim-to-Real Transfer  
 > Following NVIDIA's SDG approach (synthetic data + a small real set), with one non-obvious finding that changes deployability
 
-[![mAP50](https://img.shields.io/badge/mAP50-0.88-brightgreen)](.)
+[![Val mAP50](https://img.shields.io/badge/Val%20mAP50%20%2830%20imgs%29-0.88-brightgreen)](.)
 [![Defect Hit Rate](https://img.shields.io/badge/Defect%20Hit-93%25-brightgreen)](.)
 [![False Positive](https://img.shields.io/badge/Clean%20Box%20FP-0%25-brightgreen)](.)
 [![Real Data](https://img.shields.io/badge/Real%20Labels-44%20images-blue)](.)
@@ -71,7 +71,7 @@ Each GIF below cycles through **60 sampled frames** from the full 6,000+ image d
 
 On this small test set, only the clean-box FP difference is statistically significant (Fisher exact p = 0.02); the hit-rate gains point the same way but are not (p = 0.33).
 
-The core insight is **not** "synthetic data is magic" — it's that synthetic data turns 50 prototyping images into deployment-grade performance, provided the negative anchor distribution is correct.
+The core insight is **not** "synthetic data is magic" — it's that synthetic data turned a 44-image prototype into a **deployment candidate** (the only model I would take to a field trial), provided real negative anchors were included. On this small test set that is not yet deployment validation: 0/26 false alarms still allows a true FP rate up to 13% (95% upper bound), and YOLO2 was tested on crops from labeled boxes, not on YOLO1's output.
 
 ![SDG Value](08_records/charts/figures/H3_sdg_value.png)
 
@@ -155,7 +155,7 @@ Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — neve
 | **noultaug** | 4,000 synth (no YOLO aug) | **86%** | 64% | 8% | ✅ Best pure-synthetic baseline |
 | hybrid v1 | 4,000 + 12 real positive | 100% | 57% | 62% | ❌ FP explosion; undeployable |
 | sequential fine-tune | noaug `best.pt`, then 44 real only (freeze 10, low LR) | 14% | 14% | 0% | Weaker here, but only one untuned setting was tried, starting from an epoch-1 checkpoint |
-| **hybrid_v2** 🏆 | 4,000 + 24 positive + 20 anchor | **93%** | **86%** | **0%** | ✅ Only deployment-ready config |
+| **hybrid_v2** 🏆 | 4,000 + 24 positive + 20 anchor | **93%** | **86%** | **0%** | ✅ Only config with high hits **and** zero false alarms (deployment candidate) |
 
 *Sequential fine-tune* trains on synthetic data first and then on the 44 real images alone; the hybrids train once on both mixed. (Not to be confused with the two-stage YOLO1 → YOLO2 inference pipeline, which every run uses.) *Defect Hit* = the image gets at least one defect box (14 defective images). *Strict Hit* = at least one box with the correct class and IoU ≥ 0.5 against a labeled defect. *Clean FP* = any defect box on a clean image (26 clean images). All at conf 0.40, using each run's `best.pt`.
 
@@ -302,6 +302,7 @@ This is a **3-month solo side project** with AI coding assistance. The findings 
 | L4 | Single architecture (YOLOv8n); v8s / v8m not tested | Conclusions may be model-scale-sensitive |
 | L5 | Augmentation parameters are heuristic; no grid search | 0.88 mAP50 is likely not the ceiling |
 | L5b | Single seed per run; 14 defective + 26 clean test images | Only the clean-FP gain is statistically significant (Fisher p = 0.02); hit-rate gains are directional |
+| L5c | YOLO2 tested on crops cut from labeled boxes, not from YOLO1's output; 26 clean test images | Full two-stage pipeline not measured end to end; 0/26 FP cannot rule out a true FP rate up to 13% |
 | L6 | **Low object replicability** — switching to a different object (screws, teddy bears, shoes, etc.) requires redesigning the physical and mathematical rendering rules in scripts 01–03 | Pipeline is not plug-and-play for new products |
 
 ---
@@ -309,7 +310,7 @@ This is a **3-month solo side project** with AI coding assistance. The findings 
 ## Future Work
 
 **Immediate: YOLO1 Production Tuning**  
-The current YOLO1 model (94% test recall) is near production-ready. Next step is extended real-world stress testing across varied lighting and camera angles before combining with YOLO2 for end-to-end field deployment.
+The current YOLO1 model detects the box in 79 of 84 real test images (94%). Next steps are extended real-world stress testing across varied lighting and camera angles, and an end-to-end evaluation of YOLO1 → crop → YOLO2 (so far YOLO2 has been tested only on crops from labeled boxes).
 
 **Generative AI for Sim-to-Real Gap Closure**  
 Blender-based SDG was chosen for its full geometric controllability — every coordinate, camera angle, and defect position is programmatically determined, enabling automated annotation at scale. However, Blender's PBR shader has a ceiling: subtle optical effects like translucent stain gradients create a sim-to-real gap that purely physics-based rendering cannot bridge (see Finding 4).

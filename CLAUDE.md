@@ -2632,6 +2632,8 @@ python 02_Scripts\make_demo_gifs.py      # → 08_records/charts/conclusion_asse
 - **統計**（Fisher exact）：Clean FP 0/26 vs 6/26 **p = 0.023**（唯一顯著）；Defect hit 13/14 vs 10/14 p = 0.33；Strict 12/14 vs 8/14 p = 0.21。Wilson 95% CI：13/14 [0.69, 0.99]、0/26 上界 0.13
 - **YOLO1 test（conf 0.35）**：smoke v1 best 0/114 / last 109/114；smoke v2_HN best 109/114 / last 97/114；v1_5000 best 84/84 / last 83/84；v2_HN best 79/84 / last 75/84
 
+- **端到端未評估**：YOLO2 實拍 val/test crop 是用人工標註的 The_Box 框裁出（`06_rebuild_yolo2_real.py`），不是 YOLO1 輸出；13/14、0/26 不含 YOLO1 漏框或框偏的誤差。0/26 的 95% 上界為 13%，因此對外用語定為「deployment candidate」，不稱 deployment-grade / deployment-ready
+
 ### 已同步更新的檔案
 
 - `README.md`：badge 0.88、TL;DR（加分數與 p 值）、Finding 1–4、apple-to-apple 表（加 Strict Hit、sequential fine-tune 列）、Limitations（L5b 單 seed）、Author 段「14 runs」、稽核說明
