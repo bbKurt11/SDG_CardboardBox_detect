@@ -2627,7 +2627,7 @@ python 02_Scripts\make_demo_gifs.py      # → 08_records/charts/conclusion_asse
 ### 新增指標（稽核時加入）
 
 - **Strict hit** = 至少一個框類別正確且 IoU ≥ 0.5：realonly_fair 8/14、noultaug 9/14、hybrid v1 8/14、hybrid_v2 **12/14**、finetune 2/14、noaug 0/14、v1_5000 1/14
-- **Two-stage fine-tune**（noaug best.pt → 44 real，freeze 10，lr0 0.0005）：best@ep12，val mAP50 0.564，test hit **2/14**、Clean FP 0/26 → 劣於 single-stage hybrid
+- **Two-stage fine-tune**（noaug best.pt → 44 real，freeze 10，lr0 0.0005）：best@ep12，val mAP50 0.564，test hit **2/14**、Clean FP 0/26 → 這組設定劣於 single-stage hybrid；但只試了一組未調參設定，且 Stage 1 起點是鎖在 epoch 1 的 noaug best.pt，不足以判定兩階段法本身較差
 - **統計**（Fisher exact）：Clean FP 0/26 vs 6/26 **p = 0.023**（唯一顯著）；Defect hit 13/14 vs 10/14 p = 0.33；Strict 12/14 vs 8/14 p = 0.21。Wilson 95% CI：13/14 [0.69, 0.99]、0/26 上界 0.13
 - **YOLO1 test（conf 0.35）**：smoke v1 best 0/114 / last 109/114；smoke v2_HN best 109/114 / last 97/114；v1_5000 best 84/84 / last 83/84；v2_HN best 79/84 / last 75/84
 

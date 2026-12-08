@@ -154,7 +154,7 @@ Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — neve
 | noaug | 4,000 synth (no pipeline aug) | 0% | 0% | 0% | Highest val score, but fires on nothing |
 | **noultaug** | 4,000 synth (no YOLO aug) | **86%** | 64% | 8% | ✅ Best pure-synthetic baseline |
 | hybrid v1 | 4,000 + 12 real positive | 100% | 57% | 62% | ❌ FP explosion; undeployable |
-| two-stage fine-tune | noaug `best.pt` → 44 real, freeze 10, low LR | 14% | 14% | 0% | Underfits; single-stage hybrid wins |
+| two-stage fine-tune | noaug `best.pt` → 44 real, freeze 10, low LR | 14% | 14% | 0% | Weaker here, but only one untuned setting was tried, starting from an epoch-1 checkpoint |
 | **hybrid_v2** 🏆 | 4,000 + 24 positive + 20 anchor | **93%** | **86%** | **0%** | ✅ Only deployment-ready config |
 
 *Defect Hit* = the image gets at least one defect box (14 defective images). *Strict Hit* = at least one box with the correct class and IoU ≥ 0.5 against a labeled defect. *Clean FP* = any defect box on a clean image (26 clean images). All at conf 0.40, using each run's `best.pt`.
@@ -366,6 +366,17 @@ This project demonstrates a complete engineering pipeline from synthetic data ge
 📬 [xinhong0127@gmail.com](mailto:xinhong0127@gmail.com)
 
 💼 [LinkedIn]https://www.linkedin.com/in/kurt-du-708145401
+
+---
+
+## AI Assistance
+
+This project was built with **[Claude Code](https://claude.com/claude-code)** (Anthropic) as an AI coding assistant, and Claude is credited as co-author on the commits.
+
+- **Author:** research question, pipeline architecture, experiment and ablation design, technical decisions, and interpretation of results.
+- **Claude Code:** writing and refactoring scripts, log and result analysis, chart generation, documentation drafts, and the December 2026 re-audit of all numbers from saved weights.
+
+[CLAUDE.md](CLAUDE.md) is the working file shared with the assistant; it doubles as the full research log. Responsibility for the research and its conclusions rests with the author.
 
 ---
 
