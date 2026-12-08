@@ -46,11 +46,11 @@ EXP_META = {
 # ── YOLO2 apple-to-apple data ────────────────────────────────────────
 YOLO2_ROWS = [
     # (key,              dataset_desc,                 val_mAP50, d_hit,         clean_fp,       stain,   punct)
-    ("realonly_fair", "0 syn + 44 real",              0.69,      "10/14 (71%)", "6/26  (23%)",  "40%",   "100%"),
+    ("realonly_fair", "0 syn + 44 real",              0.69,      "10/14 (71%)", "6/26  (23%)",  "40%",   "80%"),
     ("noaug",         "4000 syn  (no cropper aug)",   0.38,      "0/14  (0%)",  "0/26  (0%)",   "—",     "—"),
-    ("noultaug",      "4000 syn  (no Ultralytics aug)",0.21,     "12/14 (86%)", "2/26   (8%)",  "—",     "—"),
-    ("hybrid_v1",     "4000 syn + 12 real",            0.06,     "14/14 (100%)","16/26 (62%)",  "—",     "—"),
-    ("hybrid_v2",     "4000 syn + 44 real + 20 anchor",0.89,     "13/14 (93%)", "0/26   (0%)",  "80%",   "100%"),
+    ("noultaug",      "4000 syn  (no Ultralytics aug)",0.21,     "12/14 (86%)", "2/26   (8%)",  "60%",   "100%"),
+    ("hybrid_v1",     "4000 syn + 12 real",            0.37,     "14/14 (100%)","16/26 (62%)",  "—",     "—"),
+    ("hybrid_v2",     "4000 syn + 24 real + 20 anchor",0.88,     "13/14 (93%)", "0/26   (0%)",  "80%",   "100%"),
 ]
 
 # YOLO1 data
@@ -59,7 +59,7 @@ YOLO1_ROWS = [
     ("smoke_test_v1_500SDG", "500 syn",  "✗",    "ep 1  🔒", True,  "0.937", "0/114  (0%)"),
     ("smoke_test_v2_HN",     "500 syn",  "+22",  "ep 30 ✅", False, "0.968", "109/114 (96%)"),
     ("production_v1_5000",   "6427 syn", "✗",    "ep 2  🔒", True,  "—",    "84/84 (100%)†"),
-    ("production_v2_HN",     "6427 syn", "+22",  "ep 10 ✅", False, "0.998", "79/84  (94%)"),
+    ("production_v2_HN",     "6427 syn", "+22",  "ep 13 ✅", False, "0.993", "79/84  (94%)"),
 ]
 
 # ═══════════════════════════════════════════════════════════════════
@@ -131,7 +131,7 @@ def make_asset1():
                 if isinstance(val, str):
                     if "0%" in val and "FP" not in val and "0/14" in val:
                         color = "#d62728"
-                    elif "★" in val or "0.89" in val or "0.998" in val:
+                    elif "★" in val or "0.88" in val or "0.993" in val:
                         color = "#2ca02c"
                     elif "🔒" in val:
                         color = "#d62728"
@@ -154,7 +154,7 @@ def make_asset1():
         ("smoke_v1_500SDG",   "500 syn",   "x",   "ep 1  [LOCKED]",   "0.937", "0/114  (0%)"),
         ("smoke_v2_HN",       "500 syn",   "+22", "ep 30 [OK]",        "0.968", "109/114 (96%)"),
         ("prod_v1_5000",      "6427 syn",  "x",   "ep 2  [LOCKED]",   "—",     "84/84 (100%)†"),
-        ("prod_v2_HN [BEST]", "6427 syn",  "+22", "ep 10 [OK]",        "0.998", "79/84  (94%)"),
+        ("prod_v2_HN [BEST]", "6427 syn",  "+22", "ep 13 [OK]",        "0.993", "79/84  (94%)"),
     ]
     yolo1_keys = ["smoke_test_v1_500SDG", "smoke_test_v2_HN",
                   "production_v1_5000",   "production_v2_HN"]
@@ -216,7 +216,7 @@ def make_asset1():
                      ha="center", va="center", fontsize=fs, fontweight=fw,
                      color=color, transform=ax1.transAxes)
 
-    ax1.text(0.01, 0.02, "† prod_v1_5000 best.pt hit 100% but epoch=2 (P001 locked — COCO pretrain leakage, not genuine training)",
+    ax1.text(0.01, 0.02, "† prod_v1_5000 best.pt is locked at epoch 2 (P001), yet this early checkpoint still found the box in all 84 test images",
              fontsize=9, color="#666666", transform=ax1.transAxes)
 
     # ── YOLO2 table ──
@@ -259,9 +259,9 @@ def make_asset1():
                 if "0%" in val and ci == 4:      color = "#44cc44"  # clean FP 0% is good
                 if "62%" in val and ci == 4:     color = "#cc4444"
                 if "23%" in val and ci == 4:     color = "#cc8800"
-                if "0.89" in val or "0.69" in val:
+                if "0.88" in val or "0.69" in val:
                     color = "#44cc44" if important else FG_DIM
-                if "0.06" in val or "0.38" in val:
+                if "0.38" in val:
                     color = "#cc4444"
             ax2.text(xs + cw / 2, y - ROW_H / 2 + 0.01, str(val),
                      ha="center", va="center", fontsize=fs, fontweight=fw,

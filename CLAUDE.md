@@ -2597,3 +2597,42 @@ python 02_Scripts\make_demo_gifs.py      # → 08_records/charts/conclusion_asse
 - **Branch**：`main`（latest commit: `fd93c97`）
 - **README**：全英文，已含 YouTube embed、7 支 GIF、4 大發現、完整 Limitations & Future Work
 - **CLAUDE.md**：本檔，保存全專案研究記錄（非公開工作記錄）
+---
+
+## 🔍 數字稽核與更正（2026-12-08）
+
+> 為 AAAI-27 Bridge（Bench2Evidence）短論文準備時，從**保存的權重**重新跑所有評估（YOLO2：40 張共同 test、conf 0.40、best.pt；YOLO1：conf 0.35）。以下為與先前紀錄不一致、已更正的項目。**本節數字優先於本檔前文的舊數字**（前文保留為歷史紀錄，不逐一改寫）。
+
+### 更正清單
+
+| 項目 | 舊紀錄 | 稽核後 | 說明 |
+|------|--------|--------|------|
+| Ultralytics fitness 公式 | `0.1×mAP50 + 0.9×mAP50-95` | **mAP50-95 only**（8.4.38，w=[0,0,0,1]）| 舊公式是較早版本 |
+| YOLO1 production_v2_HN best epoch | 10 | **13** | |
+| YOLO1 production_v2_HN val mAP50 | 0.998 | **0.993** | |
+| YOLO2 hybrid_v2 best epoch | 92 | **89** | |
+| YOLO2 hybrid_v2 val mAP50 | 0.89 | **0.876（≈0.88）** | SDG 增益 +0.20 → **+0.19** |
+| YOLO2 hybrid_v2 val mAP50-95 | 0.91 | **0.52** | 0.89 / 0.91 來自 last.pt 或誤植 |
+| hybrid_v2 train 組成 | 「12 positive + 20 anchor」 | **24 positive + 20 anchor（共 44 real）** | 比 hybrid v1 多 12 正例 → 不是單一變因 ablation |
+| hybrid v1 Clean FP | 76%（35/46，舊 test）| **62%（16/26）**，40 張共同 test | 統一用 40 張共同 test |
+| hybrid v1 val mAP50 | 0.06（實為 Stain mAP）| **0.369** | |
+| realonly_fair Puncture hit | 5/5（100%）| **4/5（80%）**（class-aware）| 「Puncture 已飽和 100%」敘述作廢 |
+| v1_5000 YOLO2 val Puncture mAP50 | ~0.10 | **0.685** | |
+| noaug / noultaug val Puncture mAP50 | 0.76 / 0.385（README 曾寫反）| **0.761 / 0.385** | README Finding 3 表格舊版錯誤 |
+| 雙層 aug 結論（Finding 3）| 「拿掉 Ultralytics aug → val 7.6×」 | **val 與 test 互相矛盾**：val 最高的 noaug test 0/14；val 最低的 noultaug test 12/14；baseline test 1/14 | 結論改寫為「val 會選錯模型」 |
+| 純合成 Stain | 「synth-only 0%」 | val Stain mAP50 **≤ 0.04**（三組）；test class-aware hit noultaug 3/5（不檢查位置）| 以 val mAP 為主要證據 |
+| HN 解 P001 | 「HN 是規模無關的解，資料量無效」 | HN 在兩種規模都把 best epoch 往後推；但鎖死**只在 500 張造成傷害**（best 0/114）；6427 張時 ep2 鎖死權重 test 仍 **84/84** | 結論改為「best.pt 一定要用真實 test 驗證」 |
+| 純合成 run 鎖死比例 | — | **6 個純合成 run 中 5 個 best@ep1–2**（例外：smoke v2 YOLO2 best@ep107）| |
+
+### 新增指標（稽核時加入）
+
+- **Strict hit** = 至少一個框類別正確且 IoU ≥ 0.5：realonly_fair 8/14、noultaug 9/14、hybrid v1 8/14、hybrid_v2 **12/14**、finetune 2/14、noaug 0/14、v1_5000 1/14
+- **Two-stage fine-tune**（noaug best.pt → 44 real，freeze 10，lr0 0.0005）：best@ep12，val mAP50 0.564，test hit **2/14**、Clean FP 0/26 → 劣於 single-stage hybrid
+- **統計**（Fisher exact）：Clean FP 0/26 vs 6/26 **p = 0.023**（唯一顯著）；Defect hit 13/14 vs 10/14 p = 0.33；Strict 12/14 vs 8/14 p = 0.21。Wilson 95% CI：13/14 [0.69, 0.99]、0/26 上界 0.13
+- **YOLO1 test（conf 0.35）**：smoke v1 best 0/114 / last 109/114；smoke v2_HN best 109/114 / last 97/114；v1_5000 best 84/84 / last 83/84；v2_HN best 79/84 / last 75/84
+
+### 已同步更新的檔案
+
+- `README.md`：badge 0.88、TL;DR（加分數與 p 值）、Finding 1–4、apple-to-apple 表（加 Strict Hit、two-stage 列）、Limitations（L5b 單 seed）、Author 段「14 runs」、稽核說明
+- 圖表（`08_records/charts/data.py` 為單一數字來源，已更正）：G1、G2（fitness 改 mAP50-95，best epoch 1/30/2/13）、G3（改 val vs test 對照）、H1、H2（每格加 best.pt test）、H3、Y1、Y2、`conclusion_assets/asset1_summary_table.png`
+- **未更動**：已提交的 AAAI statement、YouTube 影片（已發佈）、履歷數字（與稽核一致）

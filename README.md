@@ -3,7 +3,7 @@
 > **From 44 real labels to deployment-grade accuracy** — Blender SDG + Two-Stage YOLO + Sim-to-Real Transfer  
 > Independently replicating NVIDIA's SDG methodology with one non-obvious finding that changes deployability
 
-[![mAP50](https://img.shields.io/badge/mAP50-0.89-brightgreen)](.)
+[![mAP50](https://img.shields.io/badge/mAP50-0.88-brightgreen)](.)
 [![Defect Hit Rate](https://img.shields.io/badge/Defect%20Hit-93%25-brightgreen)](.)
 [![False Positive](https://img.shields.io/badge/Clean%20Box%20FP-0%25-brightgreen)](.)
 [![Real Data](https://img.shields.io/badge/Real%20Labels-44%20images-blue)](.)
@@ -64,10 +64,12 @@ Each GIF below cycles through **60 sampled frames** from the full 6,000+ image d
 
 | | Real-Only (44 imgs) | + 4,000 Synthetic | Gain |
 |---|---|---|---|
-| Val mAP50 | 0.69 | **0.89** | +0.20 |
-| Defect Hit Rate | 71% | **93%** | +22 pp |
-| Clean Box FP | 23% | **0%** | −23 pp |
-| Stain Recall | 40% | **80%** | ×2 |
+| Val mAP50 | 0.69 | **0.88** | +0.19 |
+| Defect Hit Rate (14 defective test images) | 71% (10/14) | **93% (13/14)** | +21 pp |
+| Clean Box FP (26 clean test images) | 23% (6/26) | **0% (0/26)** | −23 pp |
+| Stain-image Hit (5 stain test images) | 40% (2/5) | **80% (4/5)** | ×2 |
+
+On this small test set, only the clean-box FP difference is statistically significant (Fisher exact p = 0.02); the hit-rate gains point the same way but are not (p = 0.33).
 
 The core insight is **not** "synthetic data is magic" — it's that synthetic data turns 50 prototyping images into deployment-grade performance, provided the negative anchor distribution is correct.
 
@@ -81,12 +83,12 @@ The core insight is **not** "synthetic data is magic" — it's that synthetic da
 
 Standard SDG tutorials explain "synthetic pre-train + small real fine-tune." None explain **which real samples** matter. This project isolates the effect:
 
-| Config | Train Composition | Clean Box FP |
+| Config | Train Composition | Clean Box FP (40-image test) |
 |---|---|---|
-| Hybrid v1 (failed) | 4,000 synthetic + 12 real positive | **76%** ❌ |
-| **Hybrid v2 🏆** | 4,000 synthetic + 12 positive + **20 real clean negative anchor** | **0%** ✅ |
+| Hybrid v1 (failed) | 4,000 synthetic + 12 real positive | **62% (16/26)** ❌ |
+| **Hybrid v2 🏆** | 4,000 synthetic + 24 real positive + **20 real clean negative anchor** | **0% (0/26)** ✅ |
 
-**The delta is 20 real clean-box crops.** Without them, the model's decision threshold collapses: it flags printing text and fold creases as defects. Adding positives without negatives makes this worse, not better.
+**The key addition is 20 real clean-box crops.** Hybrid v2 also added 12 more positives, so this is not a single-variable ablation — but adding positives alone (v1) is what pushed FP up, which points to the anchors as the fix. Without them, the model flags printing text and fold creases as defects.
 
 > **Engineering rule:** In hybrid SDG training, source your negatives before sourcing your positives.
 
@@ -94,33 +96,33 @@ Standard SDG tutorials explain "synthetic pre-train + small real fine-tune." Non
 
 ---
 
-### Finding 2 — P001 Epoch-Early Lock: Distribution Shape > Dataset Scale
+### Finding 2 — P001 Epoch-Early Lock: Always Test `best.pt` on Real Data
 
-Ultralytics YOLOv8's fitness function (`0.1×mAP50 + 0.9×mAP50-95`) combined with a small val set (30 images) and default patience logic can lock `best.pt` at epoch 1–2 — silently shipping a COCO-pretrained model with no domain learning.
+In Ultralytics 8.4.38, `best.pt` is the checkpoint with the highest validation fitness (mAP50-95). With a small real val set (30–40 images) and early stopping, that peak can land at epoch 1–2, while the model is still close to its COCO-pretrained weights.
 
 | Scale | No HN backgrounds | + 22 HN empty backgrounds |
 |---|---|---|
-| 500-image train | best = epoch 1 🔒 | best = epoch 30 ✅ |
-| 6,427-image train | best = epoch 2 🔒 | **best = epoch 10 ✅** |
+| 500-image train | best = epoch 1 🔒 — test 0/114 | best = epoch 30 ✅ — test 109/114 |
+| 6,427-image train | best = epoch 2 🔒 — test 84/84 | **best = epoch 13 ✅ — test 79/84** |
 
-**13× more data does not solve it. 22 hard-negative backgrounds (0.34% of dataset) do.** Training distribution shape controls optimizer behavior more than volume.
+**13× more data did not move `best.pt` off epoch 1–2; 22 hard-negative backgrounds did, at both scales.** But the lock only did damage at 500 images (`best.pt` found no boxes at all). At 6,427 images the epoch-2 checkpoint already worked. Across 6 purely synthetic runs (no real images in training), 5 had `best.pt` at epoch 1–2. The practical rule: check `best.pt` on held-out real images before shipping it.
 
 ![P001 2×2 Ablation](08_records/charts/figures/H2_p001_2x2.png)
 ![YOLO1 Test Results](08_records/charts/figures/Y1_yolo1_test_results.png)
 
 ---
 
-### Finding 3 — Double Augmentation Destroys Fine-Grained Features
+### Finding 3 — Stacked Augmentation: Validation and Real Test Disagree
 
-When the SDG pipeline already applies Sim-to-Real augmentation (color shift, blur, JPEG compression, noise), stacking Ultralytics default augmentation (mosaic, HSV, random erasing) on top creates destructive over-perturbation for small defects like Puncture (circular holes < 30px):
+The SDG pipeline already applies Sim-to-Real augmentation (color shift, blur, JPEG compression, noise). Ultralytics adds its own defaults (mosaic, HSV, random erasing) on top. Turning off one layer at a time gave this (pure-synthetic YOLO2, 4,000 images):
 
-| Aug Configuration | Val Puncture mAP50 | Multiplier |
+| Aug Configuration | Val Puncture mAP50 | Held-out test: defect images hit (of 14) |
 |---|---|---|
-| Both aug layers on (baseline) | 0.10 | 1.0× |
-| Pipeline aug off (noaug) | 0.385 | 3.8× |
-| **Ultralytics aug off (noultaug)** | **0.76** | **7.6×** |
+| Both aug layers on (baseline) | 0.69 | 1 |
+| Pipeline aug off (noaug) | **0.76** | 0 |
+| **Ultralytics aug off (noultaug)** | 0.39 | **12** |
 
-Most SDG tutorials omit this — but it determines whether your model escapes synthetic-only val overfitting.
+The run with the **highest** val score found nothing on held-out real images; the run with the **lowest** val score found 12 of 14. Removing Ultralytics' default augmentation is what made the pure-synthetic model work on real images. With a 30-image val set, val mAP alone would have picked the wrong model. (All three runs had `best.pt` at epoch 1–2, see Finding 2.)
 
 ![Double Aug 2×2](08_records/charts/figures/G3_double_aug_2x2.png)
 
@@ -130,11 +132,11 @@ Most SDG tutorials omit this — but it determines whether your model escapes sy
 
 The same Blender pipeline produces radically different sim-to-real transfer outcomes depending on the defect's visual signature:
 
-| Target | Synthetic-Only Performance | Explanation |
+| Target | Synthetic-Heavy Performance | Explanation |
 |---|---|---|
-| YOLO1 — Box localization | mAP50 ≈ 0.95+, test recall 94% | Large-scale geometry + flat texture; PBR shader closely matches reality |
-| YOLO2 — Puncture (circular hole) | 100% hit rate | Sharp edge, concentrated feature; easy to express in shader |
-| YOLO2 — Stain (translucent gradient) | Real-only 40%, synth-only **0%**, hybrid **80%** | Subtle translucency and diffuse gradients exceed PBR fidelity |
+| YOLO1 — Box localization | val mAP50 0.99, test recall 94% (6,427 synthetic + 22 real empty backgrounds) | Large-scale geometry + flat texture; PBR shader closely matches reality |
+| YOLO2 — Puncture (circular hole) | Synthetic-only val mAP50 0.39–0.76 across 3 aug configs | Sharp edge, concentrated feature; easy to express in shader |
+| YOLO2 — Stain (translucent gradient) | Synthetic-only val mAP50 **≤ 0.04** across 3 aug configs; real-only 0.55; hybrid **0.87** | Subtle translucency and diffuse gradients exceed PBR fidelity |
 
 **"Is synthetic data enough?"** has no universal answer. It depends on whether the defect's visual feature is expressible by your shader. Audit your defect types before choosing pure-synthetic vs. hybrid strategy.
 
@@ -142,21 +144,24 @@ The same Blender pipeline produces radically different sim-to-real transfer outc
 
 ---
 
-## Apple-to-Apple Ablation — 5 Configs, 40 Shared Test Images
+## Apple-to-Apple Ablation — 6 Configs, 40 Shared Test Images
 
 Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — never seen in any training run.
 
-| Experiment | Train Composition | Defect Hit | Clean FP | Verdict |
-|---|---|---|---|---|
-| realonly_fair | 0 synthetic + 44 real | 71% | 23% | Prototype-viable, high FP |
-| noaug | 4,000 synth (no pipeline aug) | 0% | 0% | Double aug → val overfit |
-| **noultaug** | 4,000 synth (no YOLO aug) | **86%** | 8% | ✅ Best pure-synthetic baseline |
-| hybrid v1 | 4,000 + 12 real positive | 100% | 62% | ❌ FP explosion; undeployable |
-| **hybrid_v2** 🏆 | 4,000 + 12 positive + 20 anchor | **93%** | **0%** | ✅ Only deployment-ready config |
+| Experiment | Train Composition | Defect Hit | Strict Hit | Clean FP | Verdict |
+|---|---|---|---|---|---|
+| realonly_fair | 0 synthetic + 44 real | 71% | 57% | 23% | Prototype-viable, high FP |
+| noaug | 4,000 synth (no pipeline aug) | 0% | 0% | 0% | Highest val score, but fires on nothing |
+| **noultaug** | 4,000 synth (no YOLO aug) | **86%** | 64% | 8% | ✅ Best pure-synthetic baseline |
+| hybrid v1 | 4,000 + 12 real positive | 100% | 57% | 62% | ❌ FP explosion; undeployable |
+| two-stage fine-tune | noaug `best.pt` → 44 real, freeze 10, low LR | 14% | 14% | 0% | Underfits; single-stage hybrid wins |
+| **hybrid_v2** 🏆 | 4,000 + 24 positive + 20 anchor | **93%** | **86%** | **0%** | ✅ Only deployment-ready config |
+
+*Defect Hit* = the image gets at least one defect box (14 defective images). *Strict Hit* = at least one box with the correct class and IoU ≥ 0.5 against a labeled defect. *Clean FP* = any defect box on a clean image (26 clean images). All at conf 0.40, using each run's `best.pt`.
 
 ![5-Way Apple-to-Apple](08_records/charts/figures/G1_yolo2_apple_to_apple.png)
 
-> **Note on Confusion Matrix vs. deployment conf:** Ultralytics confusion matrix uses conf ≈ 0.001 for PR/F1 curve coverage; it does not reflect deployed FP rate. The "Clean FP" column above is empirical: `11_predict_yolo2.py --conf 0.40` on the 40-image test set.
+> **Note on Confusion Matrix vs. deployment conf:** Ultralytics confusion matrices are computed during validation at its own low confidence threshold; they do not reflect the deployed FP rate. The "Clean FP" column above is empirical: `10_predict_yolo2.py --conf 0.40` on the 40-image test set.
 
 ### Training Dynamics
 
@@ -263,7 +268,9 @@ CardboardBox_detect/
 > **Note:** `04_`, `05_`, `06_` are pipeline outputs and are `.gitignore`d.
 > Run scripts `03 → 04 → 05` in order to regenerate them (requires Blender scene — see Quickstart).
 
-Full experiment log: [CLAUDE.md](CLAUDE.md) — 10 ablation groups + P001–P014 engineering incident records.
+Full experiment log: [CLAUDE.md](CLAUDE.md) — ablation groups + engineering incident records (P001–P013).
+
+> **Audit note (December 2026):** every number in this README was re-checked against the saved model weights. A few earlier figures were wrong and have been corrected; the list of corrections is at the end of [CLAUDE.md](CLAUDE.md).
 
 ---
 
@@ -293,7 +300,8 @@ This is a **3-month solo side project** with AI coding assistance. The findings 
 | L2 | Test set size varies across experiments (72 / 84 / 40) | Mitigated via 40-image intersection for apple-to-apple comparison |
 | L3 | No cross-camera / cross-box-type domain validation | Performance on a different webcam is unknown |
 | L4 | Single architecture (YOLOv8n); v8s / v8m not tested | Conclusions may be model-scale-sensitive |
-| L5 | Augmentation parameters are heuristic; no grid search | 0.89 mAP50 is likely not the ceiling |
+| L5 | Augmentation parameters are heuristic; no grid search | 0.88 mAP50 is likely not the ceiling |
+| L5b | Single seed per run; 14 defective + 26 clean test images | Only the clean-FP gain is statistically significant (Fisher p = 0.02); hit-rate gains are directional |
 | L6 | **Low object replicability** — switching to a different object (screws, teddy bears, shoes, etc.) requires redesigning the physical and mathematical rendering rules in scripts 01–03 | Pipeline is not plug-and-play for new products |
 
 ---
@@ -353,7 +361,7 @@ Formally measure domain gap per defect class under controlled lighting and camer
 
 **bbKurt11** — Sim-to-Real Computer Vision Research (2026)
 
-This project demonstrates a complete engineering pipeline from synthetic data generation → domain randomization → sim-to-real transfer, validated across 9 YOLO2 ablations × 4 YOLO1 ablations, yielding four non-obvious engineering findings.
+This project demonstrates a complete engineering pipeline from synthetic data generation → domain randomization → sim-to-real transfer, validated across 14 training runs (10 YOLO2 + 4 YOLO1), yielding four non-obvious engineering findings.
 
 📬 [xinhong0127@gmail.com](mailto:xinhong0127@gmail.com)
 
