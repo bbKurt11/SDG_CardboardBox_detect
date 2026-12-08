@@ -1,7 +1,7 @@
 # CardboardBox Defect Detection via Synthetic Data Generation
 
-> **From 44 real labels to deployment-grade accuracy** — Blender SDG + Two-Stage YOLO + Sim-to-Real Transfer  
-> Independently replicating NVIDIA's SDG methodology with one non-obvious finding that changes deployability
+> **From 44 real labels to 13/14 defects caught with 0/26 false alarms** — Blender SDG + Two-Stage YOLO + Sim-to-Real Transfer  
+> Following NVIDIA's SDG approach (synthetic data + a small real set), with one non-obvious finding that changes deployability
 
 [![mAP50](https://img.shields.io/badge/mAP50-0.88-brightgreen)](.)
 [![Defect Hit Rate](https://img.shields.io/badge/Defect%20Hit-93%25-brightgreen)](.)
@@ -81,7 +81,7 @@ The core insight is **not** "synthetic data is magic" — it's that synthetic da
 
 ### Finding 1 — Real Negative Anchor Is the Deployability Switch (Not Sample Count)
 
-Standard SDG tutorials explain "synthetic pre-train + small real fine-tune." None explain **which real samples** matter. This project isolates the effect:
+Standard SDG tutorials explain "synthetic pre-train + small real fine-tune." They rarely discuss **which real samples** matter. This project isolates the effect:
 
 | Config | Train Composition | Clean Box FP (40-image test) |
 |---|---|---|
@@ -154,10 +154,10 @@ Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — neve
 | noaug | 4,000 synth (no pipeline aug) | 0% | 0% | 0% | Highest val score, but fires on nothing |
 | **noultaug** | 4,000 synth (no YOLO aug) | **86%** | 64% | 8% | ✅ Best pure-synthetic baseline |
 | hybrid v1 | 4,000 + 12 real positive | 100% | 57% | 62% | ❌ FP explosion; undeployable |
-| two-stage fine-tune | noaug `best.pt` → 44 real, freeze 10, low LR | 14% | 14% | 0% | Weaker here, but only one untuned setting was tried, starting from an epoch-1 checkpoint |
+| sequential fine-tune | noaug `best.pt`, then 44 real only (freeze 10, low LR) | 14% | 14% | 0% | Weaker here, but only one untuned setting was tried, starting from an epoch-1 checkpoint |
 | **hybrid_v2** 🏆 | 4,000 + 24 positive + 20 anchor | **93%** | **86%** | **0%** | ✅ Only deployment-ready config |
 
-*Defect Hit* = the image gets at least one defect box (14 defective images). *Strict Hit* = at least one box with the correct class and IoU ≥ 0.5 against a labeled defect. *Clean FP* = any defect box on a clean image (26 clean images). All at conf 0.40, using each run's `best.pt`.
+*Sequential fine-tune* trains on synthetic data first and then on the 44 real images alone; the hybrids train once on both mixed. (Not to be confused with the two-stage YOLO1 → YOLO2 inference pipeline, which every run uses.) *Defect Hit* = the image gets at least one defect box (14 defective images). *Strict Hit* = at least one box with the correct class and IoU ≥ 0.5 against a labeled defect. *Clean FP* = any defect box on a clean image (26 clean images). All at conf 0.40, using each run's `best.pt`.
 
 ![5-Way Apple-to-Apple](08_records/charts/figures/G1_yolo2_apple_to_apple.png)
 
@@ -281,10 +281,10 @@ Full experiment log: [CLAUDE.md](CLAUDE.md) — ablation groups + engineering in
 | Synthetic images | 1,500 | 4,000 |
 | Real images | 50 | 44 |
 | Real data ratio | 3.3% | **1.1%** |
-| Strategy | Two-stage fine-tune (pretrain → freeze + low-LR FT) | Single-stage hybrid + ablation-controlled fine-tune |
-| Key result | Synthetic pre-training rescues pure-real failure | Same conclusion + **real negative anchor** as secondary deployability switch |
+| Training schedule | Synthetic data, then fine-tuning on the small real set | Single run on synthetic + real mixed (hybrid); one sequential fine-tune tried for comparison |
+| Key result | Synthetic data compensates for too few real labels | Real-only (44 images) was a weaker working prototype; synthetic data + **real negative anchors** removed its false alarms (23% → 0%) |
 
-This project independently replicates NVIDIA's methodology and adds the negative-anchor finding not covered in NVIDIA's published guidance.
+This project follows the same idea with a different training schedule, and adds the negative-anchor finding.
 
 > **Reference:** Dataset numbers (1,500 synthetic / 50 real) and methodology sourced from Docca & Torculas (2023) — *NVIDIA Developer Blog* — and the companion [YouTube demo](https://www.youtube.com/watch?v=cuoZAYoewE0). See Citations section for full references.
 
@@ -317,7 +317,7 @@ Blender-based SDG was chosen for its full geometric controllability — every co
 The next research phase will explore using **generative AI (diffusion models / image-to-image translation)** to post-process Blender outputs and reduce the visual domain gap — treating the synthetic dataset as a structured starting point for generative augmentation rather than a final output. The goal is to preserve the geometric labeling accuracy of SDG while gaining the photorealistic texture fidelity of learned priors.
 
 **Scaling to NVIDIA Omniverse Replicator + Cosmos**  
-This project deliberately reimplemented NVIDIA's SDG methodology in Blender to understand the pipeline from first principles (see *Alignment with NVIDIA SDG Methodology*). The natural production-grade upgrade path is NVIDIA's own two-stage stack, which maps almost one-to-one onto the structured-render → generative-augment direction above:
+This project built its SDG pipeline in Blender, following NVIDIA's approach, to understand it from first principles (see *Alignment with NVIDIA SDG Methodology*). The natural production-grade upgrade path is NVIDIA's own render-then-augment stack, which maps almost one-to-one onto the structured-render → generative-augment direction above:
 
 | Current (Blender) | NVIDIA Upgrade Path | What It Buys |
 |---|---|---|

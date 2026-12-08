@@ -2627,12 +2627,13 @@ python 02_Scripts\make_demo_gifs.py      # → 08_records/charts/conclusion_asse
 ### 新增指標（稽核時加入）
 
 - **Strict hit** = 至少一個框類別正確且 IoU ≥ 0.5：realonly_fair 8/14、noultaug 9/14、hybrid v1 8/14、hybrid_v2 **12/14**、finetune 2/14、noaug 0/14、v1_5000 1/14
-- **Two-stage fine-tune**（noaug best.pt → 44 real，freeze 10，lr0 0.0005）：best@ep12，val mAP50 0.564，test hit **2/14**、Clean FP 0/26 → 這組設定劣於 single-stage hybrid；但只試了一組未調參設定，且 Stage 1 起點是鎖在 epoch 1 的 noaug best.pt，不足以判定兩階段法本身較差
+- **Sequential fine-tune**（舊稱 two-stage fine-tune；noaug best.pt → 只用 44 real，freeze 10，lr0 0.0005）：best@ep12，val mAP50 0.564，test hit **2/14**、Clean FP 0/26 → 這組設定劣於 single-stage hybrid；但只試了一組未調參設定，且起點是鎖在 epoch 1 的 noaug best.pt，不足以判定先合成後真實的做法本身較差
+  - 術語說明：改名是為了避免與推論端的「two-stage YOLO（YOLO1 → crop → YOLO2）」混淆。Hybrid = 合成 + 真實混在一起訓練一次；Sequential FT = 先合成訓練、再只用真實資料接著訓練。兩者用的資料完全相同
 - **統計**（Fisher exact）：Clean FP 0/26 vs 6/26 **p = 0.023**（唯一顯著）；Defect hit 13/14 vs 10/14 p = 0.33；Strict 12/14 vs 8/14 p = 0.21。Wilson 95% CI：13/14 [0.69, 0.99]、0/26 上界 0.13
 - **YOLO1 test（conf 0.35）**：smoke v1 best 0/114 / last 109/114；smoke v2_HN best 109/114 / last 97/114；v1_5000 best 84/84 / last 83/84；v2_HN best 79/84 / last 75/84
 
 ### 已同步更新的檔案
 
-- `README.md`：badge 0.88、TL;DR（加分數與 p 值）、Finding 1–4、apple-to-apple 表（加 Strict Hit、two-stage 列）、Limitations（L5b 單 seed）、Author 段「14 runs」、稽核說明
+- `README.md`：badge 0.88、TL;DR（加分數與 p 值）、Finding 1–4、apple-to-apple 表（加 Strict Hit、sequential fine-tune 列）、Limitations（L5b 單 seed）、Author 段「14 runs」、稽核說明
 - 圖表（`08_records/charts/data.py` 為單一數字來源，已更正）：G1、G2（fitness 改 mAP50-95，best epoch 1/30/2/13）、G3（改 val vs test 對照）、H1、H2（每格加 best.pt test）、H3、Y1、Y2、`conclusion_assets/asset1_summary_table.png`
 - **未更動**：已提交的 AAAI statement、YouTube 影片（已發佈）、履歷數字（與稽核一致）
