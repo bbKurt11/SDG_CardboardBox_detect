@@ -146,7 +146,7 @@ The same Blender pipeline produces radically different sim-to-real transfer outc
 
 ## Apple-to-Apple Ablation — 6 Configs, 40 Shared Test Images
 
-Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — never seen in any training run.
+Held-out test set: 40 images (5 stain + 5 puncture + 4 both + 26 clean) — never seen in any training run. All 114 real photos show the same box in varied indoor and outdoor scenes (café, sidewalks, roads, concrete, vegetation) under natural lighting. Validation is about every fourth image per category; the 44 real training images are the lowest-numbered remaining ones and the test set keeps the highest-numbered, so most test scenes differ from the training scenes (a few share a location).
 
 | Experiment | Train Composition | Defect Hit | Strict Hit | Clean FP | Verdict |
 |---|---|---|---|---|---|
@@ -303,6 +303,7 @@ This is a **3-month solo side project** with AI coding assistance. The findings 
 | L5 | Augmentation parameters are heuristic; no grid search | 0.88 mAP50 is likely not the ceiling |
 | L5b | Single seed per run; 14 defective + 26 clean test images | Only the clean-FP gain is statistically significant (Fisher p = 0.02); hit-rate gains are directional |
 | L5c | YOLO2 tested on crops cut from labeled boxes, not from YOLO1's output; 26 clean test images | Full two-stage pipeline not measured end to end; 0/26 FP cannot rule out a true FP rate up to 13% |
+| L5d | One fixed split of the real images (by file order, not random); no cross-validation | Results could depend on which 44 images went into training; a 5-fold split would test this |
 | L6 | **Low object replicability** — switching to a different object (screws, teddy bears, shoes, etc.) requires redesigning the physical and mathematical rendering rules in scripts 01–03 | Pipeline is not plug-and-play for new products |
 
 ---

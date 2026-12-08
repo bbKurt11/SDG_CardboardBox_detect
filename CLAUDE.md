@@ -2634,6 +2634,8 @@ python 02_Scripts\make_demo_gifs.py      # → 08_records/charts/conclusion_asse
 
 - **端到端未評估**：YOLO2 實拍 val/test crop 是用人工標註的 The_Box 框裁出（`06_rebuild_yolo2_real.py`），不是 YOLO1 輸出；13/14、0/26 不含 YOLO1 漏框或框偏的誤差。0/26 的 95% 上界為 13%，因此對外用語定為「deployment candidate」，不稱 deployment-grade / deployment-ready
 
+- **真實資料切分方式（2026-12-08 查證）**：val = 每類別約每第 4 張（clean 002/006/…、puncture 004/008/…）；hybrid/realonly 的 44 張真實訓練圖 = 每類別剩下編號最小者；最終 40 張 test = 編號最大者。依檔名順序、非隨機，也非手挑。114 張實拍為同一個箱子，但場景多樣（咖啡廳、人行道、馬路、水泥地、草叢，自然光，室內外皆有）；訓練與 test 大多是不同場景（例：clean 訓練多為室內咖啡廳、test 多為戶外街道），少數相鄰編號同地點（stain 015/016 訓練 vs 017 test）。先前「test 與訓練圖同一批拍攝場次」的說法不正確，短論文已改；限制改為「只測一種固定切分、未做交叉驗證」
+
 ### 已同步更新的檔案
 
 - `README.md`：badge 0.88、TL;DR（加分數與 p 值）、Finding 1–4、apple-to-apple 表（加 Strict Hit、sequential fine-tune 列）、Limitations（L5b 單 seed）、Author 段「14 runs」、稽核說明
